@@ -3,6 +3,8 @@ import { ApiError } from "../../api/client";
 import type { CatalogItem, Company } from "../../api/types";
 import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
+import { useLocale } from "../../i18n/LocaleContext";
+import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { CompanyForm } from "./CompanyForm";
 import { deactivateCompany, listCompanies, listCompanyItems } from "./catalogApi";
 import { ImportPanel } from "./ImportPanel";
@@ -13,13 +15,14 @@ interface CatalogPageProps {
 }
 
 export function CatalogPage({ csrfToken }: CatalogPageProps) {
+  const { locale, t } = useLocale();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [loadingItems, setLoadingItems] = useState(false);
-  const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
+  const [error, setError] = useState<LocalizedMessage | null>(null);
+  const [status, setStatus] = useState<LocalizedMessage | null>(null);
   const selectedCompany = useMemo(
     () => companies.find((company) => company.id === selectedCompanyId) ?? null,
     [companies, selectedCompanyId],
@@ -35,7 +38,10 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         setSelectedCompanyId(list.find((company) => company.isActive)?.id ?? list[0]?.id ?? null);
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof ApiError ? reason.message : "Companies could not be loaded.");
+        if (!active) return;
+        setError(reason instanceof ApiError
+          ? serverMessage(reason.message, reason.locale, "catalog.error.loadCompanies")
+          : catalogMessage("catalog.error.loadCompanies"));
       })
       .finally(() => {
         if (active) setLoadingCompanies(false);
@@ -55,7 +61,10 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         if (active) setItems(result);
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof ApiError ? reason.message : "Company items could not be loaded.");
+        if (!active) return;
+        setError(reason instanceof ApiError
+          ? serverMessage(reason.message, reason.locale, "catalog.error.loadItems")
+          : catalogMessage("catalog.error.loadItems"));
       })
       .finally(() => {
         if (active) setLoadingItems(false);
@@ -67,7 +76,9 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     if (!selectedCompanyId) return;
     listCompanyItems(selectedCompanyId)
       .then(setItems)
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Company items could not be loaded."));
+      .catch((reason: unknown) => setError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "catalog.error.loadItems")
+        : catalogMessage("catalog.error.loadItems")));
   }, [selectedCompanyId]);
 
   async function removeCompany() {
@@ -75,9 +86,11 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     try {
       await deactivateCompany(selectedCompany.id, csrfToken);
       setCompanies((current) => current.map((company) => company.id === selectedCompany.id ? { ...company, isActive: false } : company));
-      setStatus("Company removed from future scans. Existing session history is unchanged.");
+      setStatus(catalogMessage("catalog.status.companyRemoved"));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The company could not be removed.");
+      setError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "catalog.error.removeCompany")
+        : catalogMessage("catalog.error.removeCompany"));
     }
   }
 
@@ -87,27 +100,27 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
       return exists ? current.map((item) => item.id === company.id ? company : item) : [company, ...current];
     });
     if (created) setSelectedCompanyId(company.id);
-    setStatus(created ? "Company created." : "Company details saved. Changes apply to future scans.");
-    setError("");
+    setStatus(catalogMessage(created ? "catalog.status.companyCreated" : "catalog.status.companySaved"));
+    setError(null);
   }
 
-  function showStatus(message: string) {
+  function showStatus(message: LocalizedMessage) {
     setStatus(message);
-    setError("");
+    setError(null);
   }
 
   return (
     <div className="catalog-page">
       <header className="page-heading">
         <div>
-          <h1>Supplier catalog</h1>
-          <p>Manage company terms and the item records used for future barcode scans.</p>
+          <h1>{t("catalog.page.title")}</h1>
+          <p>{t("catalog.page.intro")}</p>
         </div>
       </header>
-      {error && <p className="form-alert" role="alert">{error}</p>}
-      {status && <p className="inline-success" role="status" aria-live="polite">{status}</p>}
+      {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
+      {status && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, status)}</p>}
       <div className="catalog-company-picker panel">
-        <FormField id="company-select" label="Company">
+        <FormField id="company-select" label={t("catalog.companySelect.label")}>
           <select
             id="company-select"
             name="company"
@@ -115,23 +128,23 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             disabled={loadingCompanies || companies.length === 0}
             onChange={(event) => {
               setSelectedCompanyId(event.target.value || null);
-              setStatus("");
-              setError("");
+              setStatus(null);
+              setError(null);
             }}
           >
-            {companies.length === 0 && <option value="">No companies yet</option>}
+            {companies.length === 0 && <option value="">{t("catalog.companySelect.empty")}</option>}
             {companies.map((company) => (
-              <option key={company.id} value={company.id}>{company.name}{company.isActive ? "" : " (inactive)"}</option>
+              <option key={company.id} value={company.id}>{company.name}{company.isActive ? "" : t("catalog.companySelect.inactiveSuffix")}</option>
             ))}
           </select>
         </FormField>
         {selectedCompany?.isActive && (
           <Button type="button" variant="danger" onClick={() => void removeCompany()}>
-            Remove {selectedCompany.name} from future scans
+            {t("catalog.companySelect.remove", { name: selectedCompany.name })}
           </Button>
         )}
       </div>
-      {loadingCompanies && <p className="quiet-message" role="status">Loading companies…</p>}
+      {loadingCompanies && <p className="quiet-message" role="status">{t("catalog.loadingCompanies")}</p>}
       <div className="catalog-management-grid">
         <CompanyForm company={selectedCompany} csrfToken={csrfToken} onSaved={handleCompanySaved} />
         <ImportPanel companyId={selectedCompany?.isActive ? selectedCompany.id : null} csrfToken={csrfToken} onCommitted={reloadItems} />
@@ -143,7 +156,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         onReload={reloadItems}
         onStatus={showStatus}
       />
-      {loadingItems && <p className="quiet-message" role="status">Loading company items…</p>}
+      {loadingItems && <p className="quiet-message" role="status">{t("catalog.loadingItems")}</p>}
     </div>
   );
 }

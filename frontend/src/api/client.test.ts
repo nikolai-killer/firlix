@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { ApiError, getApiEndpoint } from "./client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, apiBlob, apiRequest, getApiEndpoint } from "./client";
+import { getRuntimeLocale, setRuntimeLocale } from "../i18n/localeRuntime";
 
 describe("API endpoint configuration", () => {
   afterEach(() => {
@@ -28,5 +29,60 @@ describe("API endpoint configuration", () => {
 
     window.__FIRLIX_CONFIG__ = { apiUrl: "https://operator:secret@api.example.test" };
     expect(() => getApiEndpoint("/auth/session")).toThrowError(ApiError);
+  });
+});
+
+describe("locale-aware API requests", () => {
+  beforeEach(() => {
+    window.__FIRLIX_CONFIG__ = { apiUrl: "https://api.example.test" };
+    setRuntimeLocale("de");
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    setRuntimeLocale("de");
+    vi.unstubAllGlobals();
+    window.__FIRLIX_CONFIG__ = { apiUrl: "" };
+  });
+
+  it("localizes API configuration failures", () => {
+    setRuntimeLocale("en");
+    window.__FIRLIX_CONFIG__ = { apiUrl: "" };
+    expect(() => getApiEndpoint("/health")).toThrow("The API address is not configured.");
+
+    setRuntimeLocale("de");
+    expect(() => getApiEndpoint("/health")).toThrow("Die API-Adresse ist nicht konfiguriert.");
+
+    setRuntimeLocale("en");
+    window.__FIRLIX_CONFIG__ = { apiUrl: "ftp://api.example.test" };
+    expect(() => getApiEndpoint("/health")).toThrow("The configured API address is invalid.");
+  });
+
+  it("sends the active locale on JSON and blob requests", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } }),
+    );
+    await expect(apiRequest("/health")).resolves.toEqual({ ok: true });
+    expect(new Headers(vi.mocked(fetch).mock.calls[0]?.[1]?.headers).get("Accept-Language")).toBe("de");
+
+    setRuntimeLocale("en");
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("file"));
+    await expect(apiBlob("/export")).resolves.toBeInstanceOf(Blob);
+    expect(new Headers(vi.mocked(fetch).mock.calls[1]?.[1]?.headers).get("Accept-Language")).toBe("en");
+    expect(getRuntimeLocale()).toBe("en");
+  });
+
+  it("uses the active language for client-side network failures", async () => {
+    setRuntimeLocale("en");
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("browser-generated text"));
+    await expect(apiRequest("/health")).rejects.toMatchObject({
+      message: "The service could not be reached. Check your connection and try again.",
+    });
+
+    setRuntimeLocale("de");
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("browser-generated text"));
+    await expect(apiBlob("/export")).rejects.toMatchObject({
+      message: "Der Dienst ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+    });
   });
 });

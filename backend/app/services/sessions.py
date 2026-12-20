@@ -7,6 +7,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.localization import translate
 from app.models import InventorySession, ScanRecord
 from app.schemas.sessions import SessionResponse
 
@@ -51,8 +52,8 @@ def create_inventory_session(db: Session, name: str) -> SessionResponse:
         raise AppError(
             422,
             "validation_error",
-            "The request contains invalid values.",
-            [{"field": "body.name", "message": "Session name must contain 1 to 200 non-whitespace characters."}],
+            translate("api.request_invalid"),
+            [{"field": "body.name", "message": translate("sessions.name_invalid")}],
         )
 
     inventory_session = InventorySession(name=cleaned_name)
@@ -87,7 +88,7 @@ def list_inventory_sessions(db: Session) -> list[SessionResponse]:
 def get_inventory_session(db: Session, session_id: uuid.UUID) -> SessionResponse:
     inventory_session = db.get(InventorySession, session_id)
     if inventory_session is None:
-        raise AppError(404, "not_found", "The requested session was not found.")
+        raise AppError(404, "not_found", translate("sessions.session_not_found"))
 
     counts = db.execute(
         select(

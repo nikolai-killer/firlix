@@ -10,6 +10,7 @@ from app.core.auth import (
     settings_for_request,
 )
 from app.core.errors import AppError
+from app.core.localization import translate
 from app.db.engine import get_db
 from app.models import LoginSession
 from app.schemas.auth import (
@@ -33,7 +34,7 @@ def login(
 ) -> LoginResponse:
     settings = settings_for_request(request)
     if request.headers.get("origin") != settings.public_frontend_url.rstrip("/"):
-        raise AppError(403, "origin_forbidden", "The request origin is not allowed.")
+        raise AppError(403, "origin_forbidden", translate("auth.origin_forbidden"))
     client_address = request.client.host if request.client is not None else "unknown"
     login_session, token = authenticate_operator(
         db,

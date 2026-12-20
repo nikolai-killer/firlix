@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
+from app.core.localization import RequestLocaleMiddleware
 from app.core.security_boundary import ConfiguredBoundaryMiddleware
 from app.db.readiness import database_is_ready
 
@@ -28,6 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None,
         lifespan=lifespan,
     )
+    application.state.settings = runtime_settings
     application.include_router(api_router)
     install_error_handlers(application)
     application.add_middleware(ConfiguredBoundaryMiddleware, settings=runtime_settings)
@@ -36,9 +38,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=[runtime_settings.public_frontend_url.rstrip("/")],
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-ID"],
+        allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-ID", "Accept-Language"],
         max_age=600,
     )
+    application.add_middleware(RequestLocaleMiddleware)
     return application
 
 

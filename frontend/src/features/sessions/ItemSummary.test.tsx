@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { LocaleProvider } from "../../i18n/LocaleContext";
 import { ItemSummary } from "./ItemSummary";
 
 const items = [
@@ -17,7 +18,7 @@ const items = [
 
 describe("ItemSummary", () => {
   it("shows every item in alphabetical order with scan-time money values", () => {
-    render(<ItemSummary items={items} />);
+    render(<LocaleProvider initialLocale="en"><ItemSummary items={items} /></LocaleProvider>);
 
     const rows = screen.getAllByRole("row").slice(1);
     expect(within(rows[0]).getByText("Almanac for children")).toBeInTheDocument();
@@ -28,7 +29,7 @@ describe("ItemSummary", () => {
   });
 
   it("provides a clear empty state without inventing stock quantities", () => {
-    render(<ItemSummary items={[]} />);
+    render(<LocaleProvider initialLocale="en"><ItemSummary items={[]} /></LocaleProvider>);
 
     expect(screen.getByText(/no matched items yet/i)).toBeInTheDocument();
     expect(screen.queryByText(/on hand/i)).not.toBeInTheDocument();

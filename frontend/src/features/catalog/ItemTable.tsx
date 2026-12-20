@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
+import { ApiError } from "../../api/client";
 import type { CatalogItem, ImportValues } from "../../api/types";
 import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
+import { useLocale } from "../../i18n/LocaleContext";
+import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { createItem, deactivateItem, updateItem } from "./catalogApi";
 
 interface ItemTableProps {
@@ -9,7 +12,7 @@ interface ItemTableProps {
   items: CatalogItem[];
   csrfToken: string;
   onReload: () => void;
-  onStatus: (message: string) => void;
+  onStatus: (message: LocalizedMessage) => void;
 }
 
 const emptyItem: ImportValues = { articleNumber: "", description: "", ean: "", nettoPrice: "" };
@@ -24,10 +27,11 @@ function itemValues(item: CatalogItem): ImportValues {
 }
 
 export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: ItemTableProps) {
+  const { locale, t } = useLocale();
   const [newItem, setNewItem] = useState<ImportValues>(emptyItem);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<ImportValues>(emptyItem);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<LocalizedMessage | null>(null);
   const [saving, setSaving] = useState(false);
 
   function updateNewItem(field: keyof ImportValues, value: string) {
@@ -42,14 +46,16 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
     event.preventDefault();
     if (!companyId || saving) return;
     setSaving(true);
-    setError("");
+    setError(null);
     try {
       await createItem(companyId, newItem, csrfToken);
       setNewItem(emptyItem);
-      onStatus("Item added to the company catalog.");
+      onStatus(catalogMessage("catalog.itemTable.status.added"));
       onReload();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The item could not be added.");
+      setError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "catalog.itemTable.error.add")
+        : catalogMessage("catalog.itemTable.error.add"));
     } finally {
       setSaving(false);
     }
@@ -58,14 +64,16 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
   async function handleSaveEdit(itemId: string) {
     if (saving) return;
     setSaving(true);
-    setError("");
+    setError(null);
     try {
       await updateItem(itemId, editValues, csrfToken);
       setEditingId(null);
-      onStatus("Item details saved for future scans.");
+      onStatus(catalogMessage("catalog.itemTable.status.saved"));
       onReload();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The item could not be saved.");
+      setError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "catalog.itemTable.error.save")
+        : catalogMessage("catalog.itemTable.error.save"));
     } finally {
       setSaving(false);
     }
@@ -74,13 +82,15 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
   async function handleDeactivate(item: CatalogItem) {
     if (saving) return;
     setSaving(true);
-    setError("");
+    setError(null);
     try {
       await deactivateItem(item.id, csrfToken);
-      onStatus("Item removed from future scans. Existing session history is unchanged.");
+      onStatus(catalogMessage("catalog.itemTable.status.removed"));
       onReload();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The item could not be removed.");
+      setError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "catalog.itemTable.error.remove")
+        : catalogMessage("catalog.itemTable.error.remove"));
     } finally {
       setSaving(false);
     }
@@ -90,58 +100,58 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
     <section className="panel item-management" aria-labelledby="item-management-heading">
       <div className="panel-heading">
         <div>
-          <h2 id="item-management-heading">Company items</h2>
-          <p>Article numbers and EANs stay as text so leading zeroes are preserved.</p>
+          <h2 id="item-management-heading">{t("catalog.itemTable.title")}</h2>
+          <p>{t("catalog.itemTable.intro")}</p>
         </div>
         <span className="panel-count">{items.length}</span>
       </div>
       {!companyId ? (
-        <p className="empty-state">Choose a company to manage its items.</p>
+        <p className="empty-state">{t("catalog.itemTable.noCompany")}</p>
       ) : (
         <>
-          {error && <p className="form-alert" role="alert">{error}</p>}
-          {items.length === 0 && <p className="empty-state">No catalog items for this company yet.</p>}
+          {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
+          {items.length === 0 && <p className="empty-state">{t("catalog.itemTable.empty")}</p>}
           {items.length > 0 && (
             <div className="table-wrap">
               <table>
-                <caption className="visually-hidden">Items belonging to the selected company</caption>
-                <thead><tr><th scope="col">Item</th><th scope="col">Article no.</th><th scope="col">EAN</th><th scope="col">Netto</th><th scope="col">State</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+                <caption className="visually-hidden">{t("catalog.itemTable.caption")}</caption>
+                <thead><tr><th scope="col">{t("catalog.itemTable.column.item")}</th><th scope="col">{t("catalog.itemTable.column.articleNumber")}</th><th scope="col">{t("catalog.itemTable.column.ean")}</th><th scope="col">{t("catalog.itemTable.column.netto")}</th><th scope="col">{t("catalog.itemTable.column.state")}</th><th scope="col"><span className="visually-hidden">{t("catalog.itemTable.column.actions")}</span></th></tr></thead>
                 <tbody>
                   {items.map((item) => editingId === item.id ? (
                     <tr key={item.id}>
                       <td colSpan={6}>
-                        <div className="item-edit-form" aria-label={`Edit ${item.description}`}>
-                          <FormField id={`edit-description-${item.id}`} label="Description">
+                        <div className="item-edit-form" aria-label={t("catalog.itemTable.edit", { description: item.description })}>
+                          <FormField id={`edit-description-${item.id}`} label={t("catalog.itemTable.addDescription")}>
                             <input id={`edit-description-${item.id}`} value={editValues.description} onChange={(event) => updateEdit("description", event.target.value)} />
                           </FormField>
-                          <FormField id={`edit-article-${item.id}`} label="Article number">
+                          <FormField id={`edit-article-${item.id}`} label={t("catalog.itemTable.addArticleNumber")}>
                             <input id={`edit-article-${item.id}`} value={editValues.articleNumber} onChange={(event) => updateEdit("articleNumber", event.target.value)} />
                           </FormField>
-                          <FormField id={`edit-ean-${item.id}`} label="EAN">
+                          <FormField id={`edit-ean-${item.id}`} label={t("catalog.itemTable.addEan")}>
                             <input id={`edit-ean-${item.id}`} value={editValues.ean} onChange={(event) => updateEdit("ean", event.target.value)} />
                           </FormField>
-                          <FormField id={`edit-price-${item.id}`} label="Netto price (€)">
+                          <FormField id={`edit-price-${item.id}`} label={t("catalog.itemTable.addNetto")}>
                             <input id={`edit-price-${item.id}`} type="number" min="0" step="0.01" value={editValues.nettoPrice} onChange={(event) => updateEdit("nettoPrice", event.target.value)} />
                           </FormField>
-                          <Button type="button" onClick={() => void handleSaveEdit(item.id)} disabled={saving}>Save item</Button>
-                          <Button type="button" variant="quiet" onClick={() => setEditingId(null)}>Cancel edit</Button>
+                          <Button type="button" onClick={() => void handleSaveEdit(item.id)} disabled={saving}>{t("catalog.itemTable.save")}</Button>
+                          <Button type="button" variant="quiet" onClick={() => setEditingId(null)}>{t("catalog.itemTable.cancel")}</Button>
                         </div>
                       </td>
                     </tr>
                   ) : (
                     <tr key={item.id}>
-                      <th scope="row" data-label="Item">{item.description}</th>
-                      <td data-label="Article no." className="number-text">{item.articleNumber}</td>
-                      <td data-label="EAN" className="number-text">{item.ean}</td>
-                      <td data-label="Netto" className="number-text">{item.nettoPrice} €</td>
-                      <td data-label="State">{item.isActive ? "Active" : "Inactive"}</td>
-                      <td data-label="Actions" className="table-actions">
+                      <th scope="row" data-label={t("catalog.itemTable.column.item")}>{item.description}</th>
+                      <td data-label={t("catalog.itemTable.column.articleNumber")} className="number-text">{item.articleNumber}</td>
+                      <td data-label={t("catalog.itemTable.column.ean")} className="number-text">{item.ean}</td>
+                      <td data-label={t("catalog.itemTable.column.netto")} className="number-text">{item.nettoPrice} €</td>
+                      <td data-label={t("catalog.itemTable.column.state")}>{item.isActive ? t("catalog.itemTable.state.active") : t("catalog.itemTable.state.inactive")}</td>
+                      <td data-label={t("catalog.itemTable.column.actions")} className="table-actions">
                         <Button type="button" variant="quiet" onClick={() => { setEditingId(item.id); setEditValues(itemValues(item)); }}>
-                          Edit {item.description}
+                          {t("catalog.itemTable.edit", { description: item.description })}
                         </Button>
                         {item.isActive && (
                           <Button type="button" variant="danger" onClick={() => void handleDeactivate(item)} disabled={saving}>
-                            Remove {item.description}
+                            {t("catalog.itemTable.remove", { description: item.description })}
                           </Button>
                         )}
                       </td>
@@ -152,23 +162,23 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
             </div>
           )}
           <details className="add-item-details">
-            <summary>Add an item</summary>
+            <summary>{t("catalog.itemTable.addSummary")}</summary>
             <form className="stack-form add-item-form" onSubmit={handleAdd}>
               <div className="form-grid form-grid--wide">
-                <FormField id="new-article-number" label="Article number">
+                <FormField id="new-article-number" label={t("catalog.itemTable.addArticleNumber")}>
                   <input id="new-article-number" name="articleNumber" required value={newItem.articleNumber} onChange={(event) => updateNewItem("articleNumber", event.target.value)} />
                 </FormField>
-                <FormField id="new-description" label="Description">
+                <FormField id="new-description" label={t("catalog.itemTable.addDescription")}>
                   <input id="new-description" name="description" required value={newItem.description} onChange={(event) => updateNewItem("description", event.target.value)} />
                 </FormField>
-                <FormField id="new-ean" label="EAN">
+                <FormField id="new-ean" label={t("catalog.itemTable.addEan")}>
                   <input id="new-ean" name="ean" required value={newItem.ean} onChange={(event) => updateNewItem("ean", event.target.value)} />
                 </FormField>
-                <FormField id="new-netto-price" label="Netto price (€)">
+                <FormField id="new-netto-price" label={t("catalog.itemTable.addNetto")}>
                   <input id="new-netto-price" name="nettoPrice" type="number" min="0" step="0.01" required value={newItem.nettoPrice} onChange={(event) => updateNewItem("nettoPrice", event.target.value)} />
                 </FormField>
               </div>
-              <Button type="submit" disabled={saving}>{saving ? "Adding item…" : "Add item"}</Button>
+              <Button type="submit" disabled={saving}>{saving ? t("catalog.itemTable.adding") : t("catalog.itemTable.add")}</Button>
             </form>
           </details>
         </>

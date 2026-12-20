@@ -1,4 +1,5 @@
 import { getApiUrl } from "./runtimeConfig";
+import { getClientMessage, getRuntimeLocale } from "../i18n/localeRuntime";
 
 const API_PREFIX = "/api/v1";
 let currentCsrfToken: string | null = null;
@@ -13,13 +14,15 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details: unknown;
+  readonly locale: ReturnType<typeof getRuntimeLocale>;
 
-  constructor(status: number, payload: ApiErrorPayload) {
-    super(payload.message || `Request failed with status ${status}.`);
+  constructor(status: number, payload: ApiErrorPayload, locale = getRuntimeLocale()) {
+    super(payload.message || getClientMessage("requestFailed", { status }, locale));
     this.name = "ApiError";
     this.status = status;
     this.code = payload.code;
     this.details = payload.details;
+    this.locale = locale;
   }
 }
 
@@ -27,14 +30,14 @@ export function setCsrfToken(token: string | null): void {
   currentCsrfToken = token;
 }
 
-export function getApiEndpoint(path: string): string {
+export function getApiEndpoint(path: string, locale = getRuntimeLocale()): string {
   const configuredUrl = getApiUrl().trim();
   if (!configuredUrl) {
     throw new ApiError(0, {
       code: "api_configuration_missing",
-      message: "The API address is not configured. Contact the application administrator.",
+      message: getClientMessage("apiConfigurationMissing", {}, locale),
       details: null,
-    });
+    }, locale);
   }
 
   let parsed: URL;
@@ -43,16 +46,16 @@ export function getApiEndpoint(path: string): string {
   } catch {
     throw new ApiError(0, {
       code: "api_configuration_invalid",
-      message: "The configured API address is invalid.",
+      message: getClientMessage("apiConfigurationInvalid", {}, locale),
       details: null,
-    });
+    }, locale);
   }
   if (!new Set(["http:", "https:"]).has(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
     throw new ApiError(0, {
       code: "api_configuration_invalid",
-      message: "The configured API address is invalid.",
+      message: getClientMessage("apiConfigurationInvalid", {}, locale),
       details: null,
-    });
+    }, locale);
   }
 
   const origin = parsed.origin.replace(/\/+$/, "");
@@ -63,20 +66,20 @@ export function getApiEndpoint(path: string): string {
   return `${origin}${API_PREFIX}${normalizedPath}`;
 }
 
-function parseError(status: number, payload: unknown): ApiError {
+function parseError(status: number, payload: unknown, locale: ReturnType<typeof getRuntimeLocale>): ApiError {
   if (typeof payload === "object" && payload !== null) {
     const error = payload as Partial<ApiErrorPayload>;
     return new ApiError(status, {
       code: error.code ?? "request_failed",
-      message: error.message ?? `Request failed with status ${status}.`,
+      message: error.message ?? getClientMessage("requestFailed", { status }, locale),
       details: error.details ?? null,
-    });
+    }, locale);
   }
   return new ApiError(status, {
     code: "request_failed",
-    message: `Request failed with status ${status}.`,
+    message: getClientMessage("requestFailed", { status }, locale),
     details: null,
-  });
+  }, locale);
 }
 
 export async function apiRequest<T>(
@@ -84,8 +87,10 @@ export async function apiRequest<T>(
   init: RequestInit = {},
   csrfToken?: string | null,
 ): Promise<T> {
+  const locale = getRuntimeLocale();
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
+  headers.set("Accept-Language", locale);
   const bodyIsFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
   if (init.body !== undefined && !bodyIsFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -96,7 +101,7 @@ export async function apiRequest<T>(
     headers.set("X-CSRF-Token", token);
   }
 
-  const endpoint = getApiEndpoint(path);
+  const endpoint = getApiEndpoint(path, locale);
   let response: Response;
   try {
     response = await fetch(endpoint, {
@@ -107,9 +112,9 @@ export async function apiRequest<T>(
   } catch {
     throw new ApiError(0, {
       code: "network_error",
-      message: "The service could not be reached. Check your connection and try again.",
+      message: getClientMessage("networkUnavailable", {}, locale),
       details: null,
-    });
+    }, locale);
   }
 
   if (!response.ok) {
@@ -119,7 +124,7 @@ export async function apiRequest<T>(
     } catch {
       payload = null;
     }
-    throw parseError(response.status, payload);
+    throw parseError(response.status, payload, locale);
   }
 
   if (response.status === 204) return undefined as T;
@@ -129,16 +134,18 @@ export async function apiRequest<T>(
 }
 
 export async function apiBlob(path: string): Promise<Blob> {
-  const endpoint = getApiEndpoint(path);
+  const locale = getRuntimeLocale();
+  const endpoint = getApiEndpoint(path, locale);
+  const headers = new Headers({ "Accept-Language": locale });
   let response: Response;
   try {
-    response = await fetch(endpoint, { credentials: "include" });
+    response = await fetch(endpoint, { headers, credentials: "include" });
   } catch {
     throw new ApiError(0, {
       code: "network_error",
-      message: "The service could not be reached. Check your connection and try again.",
+      message: getClientMessage("networkUnavailable", {}, locale),
       details: null,
-    });
+    }, locale);
   }
   if (!response.ok) {
     let payload: unknown = null;
@@ -147,7 +154,7 @@ export async function apiBlob(path: string): Promise<Blob> {
     } catch {
       payload = null;
     }
-    throw parseError(response.status, payload);
+    throw parseError(response.status, payload, locale);
   }
   return response.blob();
 }

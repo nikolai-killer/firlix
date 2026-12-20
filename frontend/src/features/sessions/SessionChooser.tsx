@@ -3,6 +3,8 @@ import { ApiError } from "../../api/client";
 import type { InventorySession } from "../../api/types";
 import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
+import { useLocale } from "../../i18n/LocaleContext";
+import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { createSession, listSessions } from "./sessionApi";
 
 interface SessionChooserProps {
@@ -11,17 +13,13 @@ interface SessionChooserProps {
   onReview?: (session: InventorySession) => void;
 }
 
-function displayDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
-}
-
 export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooserProps) {
+  const { locale, t, formatDate, formatNumber } = useLocale();
   const [name, setName] = useState("");
   const [sessions, setSessions] = useState<InventorySession[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<LocalizedMessage | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -30,7 +28,10 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
         if (active) setSessions(result);
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof ApiError ? reason.message : "Saved sessions could not be loaded.");
+        if (!active) return;
+        setError(reason instanceof ApiError
+          ? serverMessage(reason.message, reason.locale, "sessions.chooser.loadError")
+          : catalogMessage("sessions.chooser.loadError"));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -42,18 +43,20 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError("Enter a session name before creating a session.");
+      setError(catalogMessage("sessions.chooser.createError"));
       return;
     }
     if (creating) return;
-    setError("");
+    setError(null);
     setCreating(true);
     try {
       const created = await createSession(trimmedName, csrfToken);
       setSessions((current) => [created, ...current]);
       onSelect(created);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The session could not be created.");
+      setError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "sessions.chooser.createFailed")
+        : catalogMessage("sessions.chooser.createFailed"));
     } finally {
       setCreating(false);
     }
@@ -63,20 +66,20 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
     <div className="session-chooser">
       <header className="page-heading">
         <div>
-          <h1>Choose a session</h1>
-          <p>Start a new count or continue work already saved.</p>
+          <h1>{t("sessions.chooser.title")}</h1>
+          <p>{t("sessions.chooser.intro")}</p>
         </div>
       </header>
       <div className="session-chooser__layout">
         <section className="panel session-create" aria-labelledby="new-session-heading">
           <div className="panel-heading">
             <div>
-              <h2 id="new-session-heading">Start a new session</h2>
-              <p>Give this inventory count a name you will recognize later.</p>
+              <h2 id="new-session-heading">{t("sessions.chooser.createTitle")}</h2>
+              <p>{t("sessions.chooser.createIntro")}</p>
             </div>
           </div>
           <form className="stack-form" onSubmit={handleCreate}>
-            <FormField id="session-name" label="Session name">
+            <FormField id="session-name" label={t("sessions.chooser.name")}>
               <input
                 id="session-name"
                 name="sessionName"
@@ -86,20 +89,20 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
                 onChange={(event) => setName(event.target.value)}
               />
             </FormField>
-            {error && <p className="form-alert" role="alert">{error}</p>}
-            <Button type="submit" disabled={creating}>{creating ? "Creating session…" : "Create session"}</Button>
+            {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
+            <Button type="submit" disabled={creating}>{creating ? t("sessions.chooser.creating") : t("sessions.chooser.create")}</Button>
           </form>
         </section>
         <section className="panel session-list" aria-labelledby="saved-session-heading">
           <div className="panel-heading">
             <div>
-              <h2 id="saved-session-heading">Saved sessions</h2>
-              <p>Continue a count or open it for review.</p>
+              <h2 id="saved-session-heading">{t("sessions.chooser.savedTitle")}</h2>
+              <p>{t("sessions.chooser.savedIntro")}</p>
             </div>
           </div>
-          {loading && <p className="quiet-message" role="status">Loading saved sessions…</p>}
+          {loading && <p className="quiet-message" role="status">{t("sessions.chooser.loading")}</p>}
           {!loading && sessions.length === 0 && (
-            <p className="empty-state">No saved sessions yet. Create one to begin scanning.</p>
+            <p className="empty-state">{t("sessions.chooser.empty")}</p>
           )}
           {!loading && sessions.length > 0 && (
             <ul className="session-list__items">
@@ -107,16 +110,16 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
                 <li className="session-row" key={session.id}>
                   <div className="session-row__details">
                     <h3>{session.name}</h3>
-                    <p>{displayDate(session.createdAt)}</p>
-                    <p className="session-row__counts">{session.totalScans} scans · {session.matchedScans} matched</p>
+                    <p>{formatDate(session.createdAt, { dateStyle: "medium" })}</p>
+                    <p className="session-row__counts">{t(session.totalScans === 1 ? "sessions.chooser.counts.one" : "sessions.chooser.counts.other", { total: formatNumber(session.totalScans), matched: formatNumber(session.matchedScans) })}</p>
                   </div>
                   <div className="session-row__actions">
                     <Button type="button" variant="secondary" onClick={() => onSelect(session)}>
-                      Continue session {session.name}
+                      {t("sessions.chooser.continue", { name: session.name })}
                     </Button>
                     {onReview && (
                       <Button type="button" variant="quiet" onClick={() => onReview(session)}>
-                        Review session {session.name}
+                        {t("sessions.chooser.review", { name: session.name })}
                       </Button>
                     )}
                   </div>

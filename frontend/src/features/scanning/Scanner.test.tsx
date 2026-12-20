@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../../i18n/LocaleContext";
 import { Scanner } from "./Scanner";
 
 function jsonResponse(body: unknown, status = 200) {
@@ -46,7 +47,7 @@ describe("Scanner", () => {
       .mockReturnValueOnce(firstRequest)
       .mockResolvedValueOnce(jsonResponse(matched("0001234567890", "second")));
     const onRecord = vi.fn();
-    render(<Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord} />);
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord} /></LocaleProvider>);
     const input = screen.getByRole("textbox", { name: /scan barcode/i });
 
     enterCode(input, "0001234567890");
@@ -72,7 +73,7 @@ describe("Scanner", () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       jsonResponse({ code: "database_unavailable", message: "Service unavailable.", details: null }, 503),
     );
-    render(<Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} />);
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} /></LocaleProvider>);
     const input = screen.getByRole("textbox", { name: /scan barcode/i });
 
     enterCode(input, "000321");
@@ -89,7 +90,7 @@ describe("Scanner", () => {
       },
     }));
     const onNotFound = vi.fn();
-    render(<Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onNotFound={onNotFound} />);
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onNotFound={onNotFound} /></LocaleProvider>);
     enterCode(screen.getByRole("textbox", { name: /scan barcode/i }), "1234");
 
     expect(await screen.findByText(/more than one supplier matches/i)).toBeInTheDocument();

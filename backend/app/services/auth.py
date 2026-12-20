@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.localization import translate
 from app.models import LoginSession
 
 _RATE_WINDOW_SECONDS = 60.0
@@ -44,7 +45,7 @@ def _register_login_attempt(client_address: str, limit: int) -> None:
             window_started, attempts = current
         if attempts >= limit:
             _attempts_by_client.move_to_end(client_address)
-            raise AppError(429, "rate_limited", "Too many login attempts. Try again later.")
+            raise AppError(429, "rate_limited", translate("auth.rate_limited"))
         _attempts_by_client[client_address] = (window_started, attempts + 1)
         _attempts_by_client.move_to_end(client_address)
         while len(_attempts_by_client) > _MAX_RATE_LIMIT_CLIENTS:
@@ -70,14 +71,13 @@ def authenticate_operator(
     try:
         password_is_valid = _password_hasher.verify(password, encoded_password_hash)
     except Exception:
-        # Invalid or unsupported stored hashes must never authenticate.
         password_is_valid = False
 
     username_is_valid = secrets.compare_digest(
         username.encode("utf-8"), settings.operator_username.encode("utf-8")
     )
     if not (username_is_valid and password_is_valid):
-        raise AppError(401, "unauthorized", "Invalid username or password.")
+        raise AppError(401, "unauthorized", translate("auth.invalid_credentials"))
 
     _clear_client_attempts(client_address)
     bearer_token = secrets.token_urlsafe(32)

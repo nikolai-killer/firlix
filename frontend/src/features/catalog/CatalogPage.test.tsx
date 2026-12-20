@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../../i18n/LocaleContext";
 import { CatalogPage } from "./CatalogPage";
 
 function jsonResponse(body: unknown) {
@@ -29,7 +30,7 @@ describe("CatalogPage", () => {
       .mockResolvedValueOnce(jsonResponse({ id: "item-a", isActive: false }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }));
     const user = userEvent.setup();
-    render(<CatalogPage csrfToken="csrf" />);
+    render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
     const companySelect = await screen.findByRole("combobox", { name: /company/i });
     await user.selectOptions(companySelect, "company-b");
@@ -66,7 +67,7 @@ describe("CatalogPage", () => {
       }] }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }));
     const user = userEvent.setup();
-    render(<CatalogPage csrfToken="csrf" />);
+    render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
     await user.type(await screen.findByRole("textbox", { name: /company name/i }), "Little Lantern");
     await user.type(screen.getByRole("spinbutton", { name: /discount/i }), "5");

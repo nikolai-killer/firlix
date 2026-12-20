@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../../i18n/LocaleContext";
 import { SessionChooser } from "./SessionChooser";
 
 function jsonResponse(body: unknown, status = 200) {
@@ -24,7 +25,7 @@ describe("SessionChooser", () => {
   it("explains blank names and does not create a session", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [] }));
     const user = userEvent.setup();
-    render(<SessionChooser csrfToken="csrf" onSelect={vi.fn()} />);
+    render(<LocaleProvider initialLocale="en"><SessionChooser csrfToken="csrf" onSelect={vi.fn()} /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /create session/i }));
 
@@ -38,7 +39,7 @@ describe("SessionChooser", () => {
       .mockResolvedValueOnce(jsonResponse({ ...savedSession, name: "New count" }));
     const onSelect = vi.fn();
     const user = userEvent.setup();
-    render(<SessionChooser csrfToken="csrf" onSelect={onSelect} />);
+    render(<LocaleProvider initialLocale="en"><SessionChooser csrfToken="csrf" onSelect={onSelect} /></LocaleProvider>);
 
     await user.type(await screen.findByRole("textbox", { name: /session name/i }), "  New count  ");
     await user.click(screen.getByRole("button", { name: /create session/i }));
@@ -58,7 +59,7 @@ describe("SessionChooser", () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [savedSession] }));
     const onSelect = vi.fn();
     const user = userEvent.setup();
-    render(<SessionChooser csrfToken="csrf" onSelect={onSelect} />);
+    render(<LocaleProvider initialLocale="en"><SessionChooser csrfToken="csrf" onSelect={onSelect} /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /continue session spring shelves/i }));
 

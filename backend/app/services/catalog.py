@@ -6,46 +6,51 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.localization import translate
 from app.models import CatalogItem, Company
 from app.schemas.catalog import CatalogItemCreate, CatalogItemPatch, CompanyCreate, CompanyPatch
 
 
 def _not_found(resource: str) -> AppError:
-    return AppError(404, "not_found", f"{resource} was not found.")
+    key = {"Company": "catalog.not_found.company", "Catalog item": "catalog.not_found.item"}.get(
+        resource,
+        "api.request_failed",
+    )
+    return AppError(404, "not_found", translate(key))
 
 
-def _conflict(message: str) -> AppError:
-    return AppError(409, "conflict", message)
+def _conflict(message_key: str) -> AppError:
+    return AppError(409, "conflict", translate(message_key))
 
 
 def _validate_company_values(*, name: str | None = None, discount: Decimal | None = None, priority: Decimal | None = None) -> None:
     if name is not None and not name.strip():
-        raise AppError(422, "validation_error", "Company name must not be blank.")
+        raise AppError(422, "validation_error", translate("catalog.company_name_blank"))
     if discount is not None and (
         not discount.is_finite() or discount < Decimal("0") or discount > Decimal("100")
     ):
-        raise AppError(422, "validation_error", "Discount must be between 0 and 100.")
+        raise AppError(422, "validation_error", translate("catalog.discount_range"))
     if priority is not None and (
         not priority.is_finite()
         or priority <= Decimal("-10000000000")
         or priority >= Decimal("10000000000")
     ):
-        raise AppError(422, "validation_error", "Priority must be a finite numeric value.")
+        raise AppError(422, "validation_error", translate("catalog.priority_finite"))
 
 
 def _validate_item_values(
     *, article_number: str | None = None, description: str | None = None,
     ean: str | None = None, netto_price: Decimal | None = None,
 ) -> None:
-    for value, label in (
-        (article_number, "Article number"),
-        (description, "Description"),
-        (ean, "EAN"),
+    for value, label_key in (
+        (article_number, "catalog.label.article_number"),
+        (description, "catalog.label.description"),
+        (ean, "catalog.label.ean"),
     ):
         if value is not None and not value.strip():
-            raise AppError(422, "validation_error", f"{label} must not be blank.")
+            raise AppError(422, "validation_error", translate("catalog.field_blank", label=translate(label_key)))
     if netto_price is not None and (not netto_price.is_finite() or netto_price < Decimal("0")):
-        raise AppError(422, "validation_error", "Net price must be a nonnegative finite decimal.")
+        raise AppError(422, "validation_error", translate("catalog.net_price_invalid"))
 
 
 def _company_payload(db: Session, company: Company) -> dict:
@@ -110,7 +115,7 @@ def create_company(db: Session, payload: CompanyCreate) -> dict:
         db.refresh(company)
     except IntegrityError as exc:
         db.rollback()
-        raise _conflict("The company conflicts with an existing catalog record.") from exc
+        raise _conflict("catalog.conflict.company") from exc
     except SQLAlchemyError:
         db.rollback()
         raise
@@ -121,7 +126,7 @@ def update_company(db: Session, company_id: uuid.UUID, payload: CompanyPatch) ->
     company = get_company(db, company_id)
     updates = payload.model_dump(exclude_unset=True, by_alias=False)
     if any(value is None for value in updates.values()):
-        raise AppError(422, "validation_error", "Company fields cannot be null.")
+        raise AppError(422, "validation_error", translate("catalog.company_fields_null"))
     if "name" in updates:
         updates["name"] = updates["name"].strip()
     _validate_company_values(
@@ -137,7 +142,7 @@ def update_company(db: Session, company_id: uuid.UUID, payload: CompanyPatch) ->
         db.refresh(company)
     except IntegrityError as exc:
         db.rollback()
-        raise _conflict("The company conflicts with an existing catalog record.") from exc
+        raise _conflict("catalog.conflict.company") from exc
     except SQLAlchemyError:
         db.rollback()
         raise
@@ -168,9 +173,9 @@ def _assert_item_unique(
     if exclude_id is not None:
         statement = statement.where(CatalogItem.id != exclude_id)
     if db.scalar(statement.where(CatalogItem.article_number == article_number)) is not None:
-        raise _conflict("Article number is already used by this company.")
+        raise _conflict("catalog.conflict.article")
     if db.scalar(statement.where(CatalogItem.ean == ean)) is not None:
-        raise _conflict("EAN is already used by this company.")
+        raise _conflict("catalog.conflict.ean")
 
 
 def create_catalog_item(
@@ -204,7 +209,7 @@ def create_catalog_item(
         db.refresh(item)
     except IntegrityError as exc:
         db.rollback()
-        raise _conflict("Article number or EAN is already used by this company.") from exc
+        raise _conflict("catalog.conflict.article_or_ean") from exc
     except SQLAlchemyError:
         db.rollback()
         raise
@@ -219,7 +224,7 @@ def update_catalog_item(
         raise _not_found("Catalog item")
     updates = payload.model_dump(exclude_unset=True, by_alias=False)
     if any(value is None for value in updates.values()):
-        raise AppError(422, "validation_error", "Catalog item fields cannot be null.")
+        raise AppError(422, "validation_error", translate("catalog.item_fields_null"))
     _validate_item_values(
         article_number=updates.get("article_number"),
         description=updates.get("description"),
@@ -244,7 +249,7 @@ def update_catalog_item(
         db.refresh(item)
     except IntegrityError as exc:
         db.rollback()
-        raise _conflict("Article number or EAN is already used by this company.") from exc
+        raise _conflict("catalog.conflict.article_or_ean") from exc
     except SQLAlchemyError:
         db.rollback()
         raise

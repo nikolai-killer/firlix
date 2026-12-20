@@ -1,7 +1,7 @@
 export const SOUND_OPTIONS = [
-  { key: "fail1", label: "Bell" },
-  { key: "fail2", label: "Soft chime" },
-  { key: "fail3", label: "Short tone" },
+  { key: "fail1", labelKey: "sound.options.fail1" },
+  { key: "fail2", labelKey: "sound.options.fail2" },
+  { key: "fail3", labelKey: "sound.options.fail3" },
 ] as const;
 
 export type SoundKey = (typeof SOUND_OPTIONS)[number]["key"];

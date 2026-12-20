@@ -5,6 +5,7 @@ from collections import Counter
 from decimal import Decimal, InvalidOperation
 from typing import TypeAlias
 
+from app.core.localization import translate
 from app.schemas.imports import ImportParseResult, ImportRow, ImportRowOutcome
 
 
@@ -37,9 +38,9 @@ def parse_import_csv(source: _CSVSource) -> ImportParseResult:
                 try:
                     text = source.decode("utf-16")
                 except UnicodeDecodeError:
-                    return ImportParseResult(errors=["Die Datei enthält eine ungültige Unicode-Kodierung."])
+                    return ImportParseResult(errors=[translate("imports.invalid_unicode")])
             else:
-                return ImportParseResult(errors=["Die Datei muss UTF-8 oder UTF-16 mit BOM-kodiert sein."])
+                return ImportParseResult(errors=[translate("imports.bad_encoding")])
     else:
         text = source
 
@@ -52,9 +53,9 @@ def parse_import_csv(source: _CSVSource) -> ImportParseResult:
     try:
         headers = next(reader)
     except StopIteration:
-        return ImportParseResult(errors=["Die Datei enthält keine Kopfzeile."])
-    except csv.Error as exc:
-        return ImportParseResult(errors=[f"Die Kopfzeile ist kein gültiges CSV: {exc}"])
+        return ImportParseResult(errors=[translate("imports.headers_blank")])
+    except csv.Error:
+        return ImportParseResult(errors=[translate("imports.header_invalid_csv")])
 
     file_errors = _validate_headers(headers)
     header_indexes = {header: index for index, header in enumerate(headers)}
@@ -68,15 +69,13 @@ def parse_import_csv(source: _CSVSource) -> ImportParseResult:
             record = next(reader)
         except StopIteration:
             break
-        except csv.Error as exc:
-            # csv.reader can report a malformed record and still advance. Keep
-            # the outcome so an input row is never silently dropped.
+        except csv.Error:
             line_number = max(line_number, reader.line_num)
             rows.append(
                 ImportRowOutcome(
                     line_number=line_number,
                     valid=False,
-                    errors=[f"Ungültiges CSV in Datenzeile {line_number}: {exc}"],
+                    errors=[translate("imports.invalid_csv", line_number=line_number)],
                 )
             )
             continue
@@ -86,7 +85,7 @@ def parse_import_csv(source: _CSVSource) -> ImportParseResult:
                 ImportRowOutcome(
                     line_number=line_number,
                     valid=False,
-                    errors=["Die Kopfzeile enthält nicht exakt die erforderlichen Spalten."],
+                    errors=list(file_errors),
                 )
             )
             continue
@@ -97,7 +96,7 @@ def parse_import_csv(source: _CSVSource) -> ImportParseResult:
                     line_number=line_number,
                     valid=False,
                     errors=[
-                        f"Ungültige Spaltenzahl: erwartet 4, erhalten {len(record)}."
+                        translate("imports.invalid_column_count", count=len(record))
                     ],
                 )
             )
@@ -110,7 +109,7 @@ def parse_import_csv(source: _CSVSource) -> ImportParseResult:
         }
         values = {header: raw_values[header].strip() for header in _REQUIRED_HEADERS}
         row_errors = [
-            f"{header} darf nicht leer sein."
+            translate("imports.field_blank", header=header)
             for header in _REQUIRED_HEADERS
             if not values[header]
         ]
@@ -119,17 +118,15 @@ def parse_import_csv(source: _CSVSource) -> ImportParseResult:
         price_text = values["Netto"]
         if price_text:
             if not _DOT_DECIMAL.fullmatch(price_text):
-                row_errors.append(
-                    "Netto muss eine nichtnegative Dezimalzahl mit Dezimalpunkt sein."
-                )
+                row_errors.append(translate("imports.netto_invalid"))
             else:
                 try:
                     price = Decimal(price_text)
                 except InvalidOperation:
-                    row_errors.append("Netto enthält keinen gültigen Dezimalwert.")
+                    row_errors.append(translate("imports.netto_parse_error"))
                 else:
                     if not price.is_finite() or price < 0:
-                        row_errors.append("Netto muss ein endlicher Wert ab 0 sein.")
+                        row_errors.append(translate("imports.netto_nonfinite"))
                         price = None
 
         item: ImportRow | None = None
@@ -148,14 +145,14 @@ def parse_import_csv(source: _CSVSource) -> ImportParseResult:
             )
             if row_key in seen_rows:
                 row_errors.append(
-                    f"Doppelte Zeile; entspricht Datenzeile {seen_rows[row_key]}."
+                    translate("imports.duplicate_row", line_number=seen_rows[row_key])
                 )
             else:
                 seen_rows[row_key] = line_number
 
             if item.ean in seen_eans:
                 row_errors.append(
-                    f"EAN wird bereits in Datenzeile {seen_eans[item.ean]} verwendet."
+                    translate("imports.duplicate_ean_row", line_number=seen_eans[item.ean])
                 )
             else:
                 seen_eans[item.ean] = line_number
@@ -171,7 +168,7 @@ def parse_import_csv(source: _CSVSource) -> ImportParseResult:
         )
 
     if not rows and not file_errors:
-        file_errors.append("Die Datei enthält keine Datenzeilen.")
+        file_errors.append(translate("imports.no_data_rows"))
 
     return ImportParseResult(rows=rows, errors=file_errors)
 
@@ -184,9 +181,9 @@ def _validate_headers(headers: list[str]) -> list[str]:
     unexpected = [header for header in headers if header not in _REQUIRED_HEADERS]
 
     if missing:
-        errors.append(f"Erforderliche Spalten fehlen: {', '.join(missing)}.")
+        errors.append(translate("imports.header_missing", columns=", ".join(missing)))
     if repeated:
-        errors.append(f"Spalten dürfen nicht wiederholt werden: {', '.join(repeated)}.")
+        errors.append(translate("imports.header_repeated", columns=", ".join(repeated)))
     if unexpected:
-        errors.append(f"Unerwartete Spalten: {', '.join(unexpected)}.")
+        errors.append(translate("imports.header_unexpected", columns=", ".join(unexpected)))
     return errors

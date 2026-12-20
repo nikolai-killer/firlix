@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.localization import translate
 from app.models import CatalogItem, Company, InventorySession, ScanRecord
 from app.services.session_summaries import ItemSummary, get_item_summaries
 
@@ -43,7 +44,7 @@ def process_scan(
         with db.begin():
             inventory_session = db.get(InventorySession, session_id)
             if inventory_session is None:
-                raise AppError(404, "not_found", "The inventory session was not found.")
+                raise AppError(404, "not_found", translate("scanning.session_not_found"))
 
             existing = db.scalar(
                 select(ScanRecord).where(ScanRecord.client_request_id == request_id)
@@ -108,8 +109,6 @@ def process_scan(
     except AppError:
         raise
     except SQLAlchemyError as error:
-        # A uniqueness race may lose at the database constraint after both
-        # callers observed no prior request. Re-read the winner after rollback.
         db.rollback()
         try:
             existing = db.scalar(
@@ -124,7 +123,7 @@ def process_scan(
         raise AppError(
             503,
             "service_unavailable",
-            "The database is temporarily unavailable. The scan was not saved; please rescan when service returns.",
+            translate("scanning.database_unavailable"),
         ) from error
 
 
@@ -132,7 +131,7 @@ def get_scan_records(db: Session, session_id: uuid.UUID) -> list[ScanRecord]:
     """Return one session's activity newest first with deterministic ties."""
 
     if db.get(InventorySession, session_id) is None:
-        raise AppError(404, "not_found", "The inventory session was not found.")
+        raise AppError(404, "not_found", translate("scanning.session_not_found"))
     return list(
         db.scalars(
             select(ScanRecord)
@@ -152,7 +151,7 @@ def _reuse_existing(
         raise AppError(
             409,
             "request_id_conflict",
-            "This request ID was already used for a different scan.",
+            translate("scanning.request_id_conflict"),
         )
     return ScanResult(existing, _summary_for(db, session_id, existing))
 

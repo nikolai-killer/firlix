@@ -13,7 +13,7 @@ describe("App", () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ authenticated: false }));
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: /sign in to firlix/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /bei firlix anmelden/i })).toBeInTheDocument();
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/api\/v1\/auth\/session$/),

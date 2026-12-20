@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.localization import translate
 from app.models import InventorySession, ScanRecord
 
 _CENT = Decimal("0.01")
@@ -36,7 +37,7 @@ def get_item_summaries(db: Session, session_id: uuid.UUID) -> list[ItemSummary]:
     """Aggregate matched events for one session using scan-time prices/names."""
 
     if db.get(InventorySession, session_id) is None:
-        raise AppError(404, "not_found", "The inventory session was not found.")
+        raise AppError(404, "not_found", translate("session_summaries.session_not_found"))
 
     matched_scans = db.scalars(
         select(ScanRecord)
@@ -50,7 +51,6 @@ def get_item_summaries(db: Session, session_id: uuid.UUID) -> list[ItemSummary]:
 
     groups: dict[uuid.UUID, list[ScanRecord]] = defaultdict(list)
     for scan in matched_scans:
-        # Catalog item identity, rather than mutable display text, defines a row.
         groups[scan.catalog_item_id].append(scan)
 
     summaries: list[ItemSummary] = []

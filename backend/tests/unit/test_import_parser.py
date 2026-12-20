@@ -69,6 +69,14 @@ def test_requires_exact_headers_but_accepts_the_required_columns_in_any_order() 
     assert rejected.rows[0].errors
 
 
+def test_localizes_malformed_csv_without_leaking_python_parser_details() -> None:
+    result = parse_import_csv(f'{HEADERS}\n1;"unterminated;10;1.00')
+
+    assert result.rows
+    assert "Datenzeile 2" in result.rows[0].errors[0]
+    assert "unexpected end of data" not in result.rows[0].errors[0]
+
+
 def test_reports_header_only_file_without_data_rows() -> None:
     result = parse_import_csv(f"{HEADERS}\n")
 

@@ -26,6 +26,7 @@ from app.core.config import Settings
 from app.db.engine import get_auth_db, get_db
 from app.main import create_app
 from app.models import Base
+from app.services.auth import _clear_client_attempts
 
 
 @pytest.fixture
@@ -62,6 +63,15 @@ def db_session(test_engine: Engine) -> Generator[Session, None, None]:
     factory = sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
     with factory() as session:
         yield session
+
+
+@pytest.fixture(autouse=True)
+def reset_auth_rate_limits() -> Generator[None, None, None]:
+    _clear_client_attempts("testclient")
+    try:
+        yield
+    finally:
+        _clear_client_attempts("testclient")
 
 
 @pytest.fixture

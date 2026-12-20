@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../../i18n/LocaleContext";
 import { SessionReview } from "./SessionReview";
 
 function jsonResponse(body: unknown) {
@@ -83,7 +84,7 @@ describe("SessionReview", () => {
       expect(this.download).toBe("friday-count.csv");
     });
 
-    render(<SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} />);
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} /></LocaleProvider>);
 
     expect(await screen.findByRole("heading", { name: "Friday count" })).toBeInTheDocument();
     expect(await screen.findByRole("table", { name: /matched items and scan-time price totals/i })).toBeInTheDocument();
@@ -121,7 +122,7 @@ describe("SessionReview", () => {
     mockSessionReviewApi();
     const onBack = vi.fn();
     const user = userEvent.setup();
-    render(<SessionReview session={session} csrfToken="csrf" onBack={onBack} />);
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={onBack} /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /back to sessions/i }));
     expect(onBack).toHaveBeenCalledTimes(1);

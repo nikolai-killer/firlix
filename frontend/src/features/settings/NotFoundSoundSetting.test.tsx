@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../../i18n/LocaleContext";
 import { NotFoundSoundSetting } from "./NotFoundSoundSetting";
 
 function jsonResponse(body: unknown) {
@@ -15,7 +16,7 @@ describe("NotFoundSoundSetting", () => {
       .mockResolvedValueOnce(jsonResponse({ soundKey: "fail1" }))
       .mockResolvedValueOnce(jsonResponse({ soundKey: "fail3" }));
     const user = userEvent.setup();
-    render(<NotFoundSoundSetting csrfToken="csrf" />);
+    render(<LocaleProvider initialLocale="en"><NotFoundSoundSetting csrfToken="csrf" /></LocaleProvider>);
 
     const select = await screen.findByRole("combobox", { name: /not-found sound/i });
     expect(select).toHaveValue("fail1");

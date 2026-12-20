@@ -3,5 +3,8 @@
 .env
 .env.*
 !.env.example
-*.log
+*.log*
 coverage/
+node_modules/
+Dockerfile*
+.dockerignore

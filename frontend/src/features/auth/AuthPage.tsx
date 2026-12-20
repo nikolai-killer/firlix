@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { apiRequest, setCsrfToken } from "../../api/client";
+import { ApiError, apiRequest, setCsrfToken } from "../../api/client";
 import { Button } from "../../components/Button";
+import { LanguageSwitch } from "../../components/LanguageSwitch";
 import { FormField } from "../../components/FormField";
+import { useLocale } from "../../i18n/LocaleContext";
+import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 
 interface LoginResponse {
   authenticated: boolean;
@@ -13,15 +16,16 @@ interface AuthPageProps {
 }
 
 export function AuthPage({ onAuthenticated }: AuthPageProps) {
+  const { locale, t } = useLocale();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<LocalizedMessage | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
-    setError("");
+    setError(null);
     setSubmitting(true);
     try {
       const result = await apiRequest<LoginResponse>("/auth/login", {
@@ -29,29 +33,35 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
         body: JSON.stringify({ username: username.trim(), password }),
       }, null);
       if (!result.authenticated || !result.csrfToken) {
-        throw new Error("Sign-in did not return an authenticated session. Check the service configuration.");
+        setError(catalogMessage("auth.signIn.invalidSession"));
+        return;
       }
       setCsrfToken(result.csrfToken);
       setPassword("");
       onAuthenticated(result.csrfToken);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Sign-in failed. Check your credentials and try again.");
+      setError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "auth.signIn.failed")
+        : catalogMessage("auth.signIn.failed"));
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <main className="auth-page" id="main-content" tabIndex={-1}>
+    <main className="auth-page auth-page--status" id="main-content" tabIndex={-1}>
+      <div className="auth-page__topbar">
+        <LanguageSwitch className="auth-page__locale-switch" />
+      </div>
       <section className="auth-panel" aria-labelledby="signin-title">
-        <div className="brand-lockup" aria-label="Firlix inventory">
+        <div className="brand-lockup" aria-label={t("shell.brand.lockup")}>
           <span className="brand-lockup__mark" aria-hidden="true">F</span>
-          <span className="brand-lockup__name">Firlix</span>
+          <span className="brand-lockup__name">{t("shell.brand.name")}</span>
         </div>
-        <h1 id="signin-title">Sign in to Firlix</h1>
-        <p className="auth-panel__intro">Use your operator account to open the inventory workspace.</p>
+        <h1 id="signin-title">{t("auth.signIn.title")}</h1>
+        <p className="auth-panel__intro">{t("auth.signIn.intro")}</p>
         <form className="stack-form" onSubmit={signIn}>
-          <FormField id="username" label="Username">
+          <FormField id="username" label={t("auth.signIn.username")}>
             <input
               autoComplete="username"
               autoCapitalize="none"
@@ -62,7 +72,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
               onChange={(event) => setUsername(event.target.value)}
             />
           </FormField>
-          <FormField id="password" label="Password">
+          <FormField id="password" label={t("auth.signIn.password")}>
             <input
               autoComplete="current-password"
               id="password"
@@ -73,12 +83,12 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
               onChange={(event) => setPassword(event.target.value)}
             />
           </FormField>
-          {error && <p className="form-alert" role="alert">{error}</p>}
+          {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
           <Button type="submit" disabled={submitting}>
-            {submitting ? "Signing in…" : "Sign in"}
+            {submitting ? t("auth.signIn.submitting") : t("auth.signIn.submit")}
           </Button>
         </form>
-        <p className="auth-panel__footnote">Only the configured store operator can access this workspace.</p>
+        <p className="auth-panel__footnote">{t("auth.signIn.footnote")}</p>
       </section>
     </main>
   );

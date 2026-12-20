@@ -1,4 +1,5 @@
 import type { ItemSummaryRecord } from "../../api/types";
+import { useLocale } from "../../i18n/LocaleContext";
 
 interface ItemSummaryProps {
   items: ItemSummaryRecord[];
@@ -23,45 +24,48 @@ function sortedItems(items: ItemSummaryRecord[], order: "recent" | "alphabetical
 }
 
 export function ItemSummary({ items, order = "alphabetical" }: ItemSummaryProps) {
+  const { t, formatNumber } = useLocale();
   const ordered = sortedItems(items, order);
+  const itemCount = `${formatNumber(ordered.length)} ${ordered.length === 1 ? t("sessions.itemSummary.count.one") : t("sessions.itemSummary.count.other")}`;
+
   return (
     <section className="panel item-summary" aria-labelledby="item-summary-heading">
       <div className="panel-heading">
         <div>
-          <h2 id="item-summary-heading">Items in this session</h2>
-          <p>{order === "recent" ? "Items are ordered by their latest scan." : "Items are listed alphabetically."} Prices use the values recorded at scan time.</p>
+          <h2 id="item-summary-heading">{t("sessions.itemSummary.title")}</h2>
+          <p>{order === "recent" ? t("sessions.itemSummary.recentIntro") : t("sessions.itemSummary.alphabeticalIntro")} {t("sessions.itemSummary.priceNote")}</p>
         </div>
-        <span className="panel-count">{ordered.length} {ordered.length === 1 ? "item" : "items"}</span>
+        <span className="panel-count">{itemCount}</span>
       </div>
       {ordered.length === 0 ? (
-        <p className="empty-state">No matched items yet. Scan a catalog barcode to add the first item.</p>
+        <p className="empty-state">{t("sessions.itemSummary.empty")}</p>
       ) : (
         <div className="table-wrap">
           <table>
-            <caption className="visually-hidden">Matched items and scan-time price totals for this session</caption>
+            <caption className="visually-hidden">{t("sessions.review.tableCaption")}</caption>
             <thead>
               <tr>
-                <th scope="col">Item</th>
-                <th scope="col">Article no.</th>
-                <th scope="col">EAN</th>
-                <th scope="col">Company</th>
-                <th scope="col" className="numeric">Count</th>
-                <th scope="col" className="numeric">Unit price</th>
-                <th scope="col" className="numeric">Total</th>
+                <th scope="col">{t("sessions.itemSummary.column.item")}</th>
+                <th scope="col">{t("sessions.itemSummary.column.articleNumber")}</th>
+                <th scope="col">{t("sessions.itemSummary.column.ean")}</th>
+                <th scope="col">{t("sessions.itemSummary.column.company")}</th>
+                <th scope="col" className="numeric">{t("sessions.itemSummary.column.count")}</th>
+                <th scope="col" className="numeric">{t("sessions.itemSummary.column.unitPrice")}</th>
+                <th scope="col" className="numeric">{t("sessions.itemSummary.column.total")}</th>
               </tr>
             </thead>
             <tbody>
               {ordered.map((item) => (
                 <tr key={item.id}>
-                  <th scope="row" data-label="Item">{item.description}</th>
-                  <td data-label="Article no.">{item.articleNumber}</td>
-                  <td data-label="EAN" className="number-text">{item.ean}</td>
-                  <td data-label="Company">{item.companyName}</td>
-                  <td data-label="Count" className="numeric number-text">{item.count}</td>
-                  <td data-label="Unit price" className="numeric number-text">
+                  <th scope="row" data-label={t("sessions.itemSummary.column.item")}>{item.description}</th>
+                  <td data-label={t("sessions.itemSummary.column.articleNumber")}>{item.articleNumber}</td>
+                  <td data-label={t("sessions.itemSummary.column.ean")} className="number-text">{item.ean}</td>
+                  <td data-label={t("sessions.itemSummary.column.company")}>{item.companyName}</td>
+                  <td data-label={t("sessions.itemSummary.column.count")} className="numeric number-text">{formatNumber(item.count)}</td>
+                  <td data-label={t("sessions.itemSummary.column.unitPrice")} className="numeric number-text">
                     <span>{item.unitPrice}</span>{item.unitPrice !== "Varies" && <span className="currency"> €</span>}
                   </td>
-                  <td data-label="Total" className="numeric number-text">
+                  <td data-label={t("sessions.itemSummary.column.total")} className="numeric number-text">
                     <span>{item.summedPrice}</span><span className="currency"> €</span>
                   </td>
                 </tr>

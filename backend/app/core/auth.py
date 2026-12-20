@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.localization import translate
 from app.db.engine import get_auth_db
 from app.models import LoginSession
 
@@ -26,9 +27,6 @@ def settings_for_request(request: Request) -> Settings:
     if isinstance(app_settings, Settings):
         return app_settings
 
-    # create_app stores its settings with the configured boundary middleware.
-    # Reading it here keeps dependencies aligned with app factories that accept
-    # an explicit Settings object without introducing a global mutable setting.
     for middleware in request.app.user_middleware:
         middleware_settings = middleware.kwargs.get("settings")
         if isinstance(middleware_settings, Settings):
@@ -67,7 +65,7 @@ def require_authenticated_operator(
     """Require a valid, unexpired server-side login session cookie."""
     login_session = find_authenticated_session(db, request.cookies.get(SESSION_COOKIE_NAME))
     if login_session is None:
-        raise AppError(401, "unauthorized", "Authentication is required.")
+        raise AppError(401, "unauthorized", translate("auth.authentication_required"))
     return login_session
 
 
@@ -82,12 +80,12 @@ def require_csrf(
     settings = settings_for_request(request)
     expected_origin = settings.public_frontend_url.rstrip("/")
     if request.headers.get("origin") != expected_origin:
-        raise AppError(403, "origin_forbidden", "The request origin is not allowed.")
+        raise AppError(403, "origin_forbidden", translate("auth.origin_forbidden"))
 
     supplied_token = request.headers.get(CSRF_HEADER_NAME, "")
     expected_token = csrf_token_for_session(login_session, settings)
     if not supplied_token.isascii() or not hmac.compare_digest(supplied_token, expected_token):
-        raise AppError(403, "csrf_invalid", "A valid CSRF token is required.")
+        raise AppError(403, "csrf_invalid", translate("auth.csrf_invalid"))
 
 
 def main(argv: list[str] | None = None) -> int:

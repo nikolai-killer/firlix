@@ -14,7 +14,7 @@ class CreateSessionRequest(BaseModel):
             return value
         cleaned = value.strip()
         if not cleaned:
-            raise ValueError("Session name must not be blank.")
+            raise ValueError("Session name must contain 1 to 200 non-whitespace characters.")
         return cleaned
 
 

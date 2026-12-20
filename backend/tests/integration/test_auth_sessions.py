@@ -78,7 +78,7 @@ def test_invalid_login_uses_generic_error_and_does_not_set_cookie(
     assert response.status_code == 401
     assert response.json() == {
         "code": "unauthorized",
-        "message": "Invalid username or password.",
+        "message": "Ungültiger Benutzername oder ungültiges Passwort.",
         "details": None,
     }
     assert SESSION_COOKIE not in client.cookies

@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { apiRequest, setCsrfToken } from "../api/client";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ApiError, apiRequest, setCsrfToken } from "../api/client";
 import type { InventorySession, ItemSummaryRecord, Operator, ScanRecord } from "../api/types";
 import { Button } from "../components/Button";
+import { LanguageSwitch } from "../components/LanguageSwitch";
+import { useLocale } from "../i18n/LocaleContext";
+import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../i18n/messageState";
 import { AuthPage } from "../features/auth/AuthPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
 import { Scanner } from "../features/scanning/Scanner";
@@ -23,16 +26,28 @@ interface AuthSessionResponse {
 
 type AuthState = "checking" | "signed-out" | "signed-in" | "failed";
 
+function AuthStatusFrame({ children }: { children: ReactNode }) {
+  return (
+    <main className="auth-page auth-page--status" id="main-content" tabIndex={-1}>
+      <div className="auth-page__topbar">
+        <LanguageSwitch className="auth-page__locale-switch" />
+      </div>
+      {children}
+    </main>
+  );
+}
+
 export function AuthenticatedApp() {
+  const { locale, t, formatNumber } = useLocale();
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [csrfToken, setToken] = useState("");
-  const [operatorName, setOperatorName] = useState("Operator");
+  const [operatorName, setOperatorName] = useState("");
   const [activeSession, setActiveSession] = useState<InventorySession | null>(null);
   const [currentView, setCurrentView] = useState<WorkspaceView>("sessions");
   const [showReview, setShowReview] = useState(false);
   const [records, setRecords] = useState<ScanRecord[]>([]);
   const [items, setItems] = useState<ItemSummaryRecord[]>([]);
-  const [workspaceError, setWorkspaceError] = useState("");
+  const [workspaceError, setWorkspaceError] = useState<LocalizedMessage | null>(null);
   const [soundKey, setSoundKey] = useState<SoundKey>("fail1");
   const soundKeyRef = useRef<SoundKey>(soundKey);
   soundKeyRef.current = soundKey;
@@ -40,7 +55,7 @@ export function AuthenticatedApp() {
   const acceptAuthenticatedState = useCallback((token: string, operator?: Operator) => {
     setCsrfToken(token);
     setToken(token);
-    if (operator?.displayName || operator?.username) setOperatorName(operator.displayName ?? operator.username ?? "Operator");
+    setOperatorName(operator?.displayName ?? operator?.username ?? "");
     setAuthState("signed-in");
     setCurrentView("sessions");
     setShowReview(false);
@@ -62,7 +77,9 @@ export function AuthenticatedApp() {
       .catch((reason: unknown) => {
         if (!active) return;
         setAuthState("failed");
-        setWorkspaceError(reason instanceof Error ? reason.message : "The sign-in session could not be checked.");
+        setWorkspaceError(reason instanceof ApiError
+          ? serverMessage(reason.message, reason.locale, "auth.failure.message")
+          : catalogMessage("auth.failure.message"));
       });
     return () => { active = false; };
   }, [acceptAuthenticatedState]);
@@ -74,7 +91,7 @@ export function AuthenticatedApp() {
       return;
     }
     let active = true;
-    setWorkspaceError("");
+    setWorkspaceError(null);
     Promise.all([
       readSession(activeSession.id),
       readSessionScans(activeSession.id),
@@ -87,7 +104,10 @@ export function AuthenticatedApp() {
         setItems(itemResult);
       })
       .catch((reason: unknown) => {
-        if (active) setWorkspaceError(reason instanceof Error ? reason.message : "Session details could not be loaded.");
+        if (!active) return;
+        setWorkspaceError(reason instanceof ApiError
+          ? serverMessage(reason.message, reason.locale, "sessions.review.loadError")
+          : catalogMessage("sessions.review.loadError"));
       });
     return () => { active = false; };
   }, [activeSession?.id, authState]);
@@ -144,17 +164,21 @@ export function AuthenticatedApp() {
   }
 
   if (authState === "checking") {
-    return <main className="auth-page" id="main-content"><p className="quiet-message" role="status">Checking sign-in…</p></main>;
+    return (
+      <AuthStatusFrame>
+        <p className="quiet-message" role="status">{t("auth.checking.status")}</p>
+      </AuthStatusFrame>
+    );
   }
   if (authState === "failed") {
     return (
-      <main className="auth-page" id="main-content">
+      <AuthStatusFrame>
         <section className="auth-panel" aria-labelledby="auth-check-error-heading">
-          <h1 id="auth-check-error-heading">Firlix is unavailable</h1>
-          <p className="form-alert" role="alert">{workspaceError}</p>
-          <p>Check the service and reload this page.</p>
+          <h1 id="auth-check-error-heading">{t("auth.failure.title")}</h1>
+          {workspaceError && <p className="form-alert" role="alert">{displayMessage(locale, workspaceError)}</p>}
+          <p>{t("auth.failure.message")}</p>
         </section>
-      </main>
+      </AuthStatusFrame>
     );
   }
   if (authState === "signed-out") return <AuthPage onAuthenticated={handleNewLogin} />;
@@ -171,25 +195,25 @@ export function AuthenticatedApp() {
       <div className="scan-workspace">
         <header className="page-heading page-heading--with-action">
           <div>
-            <h1>Scan items</h1>
-            <p>Each barcode is saved to <strong>{activeSession.name}</strong> in the order it is entered.</p>
+            <h1>{t("shell.scan.title")}</h1>
+            <p>{t("shell.scan.intro", { session: activeSession.name })}</p>
           </div>
           <div className="page-heading__actions">
-            <Button type="button" variant="secondary" onClick={() => handleReviewSession(activeSession)}>Review session</Button>
-            <Button type="button" variant="quiet" onClick={() => handleNavigate("sessions")}>Change session</Button>
+            <Button type="button" variant="secondary" onClick={() => handleReviewSession(activeSession)}>{t("shell.scan.reviewSession")}</Button>
+            <Button type="button" variant="quiet" onClick={() => handleNavigate("sessions")}>{t("shell.scan.changeSession")}</Button>
           </div>
         </header>
-        {workspaceError && <p className="form-alert" role="alert">{workspaceError}</p>}
+        {workspaceError && <p className="form-alert" role="alert">{displayMessage(locale, workspaceError)}</p>}
         <div className="scan-layout">
           <div className="scan-layout__primary">
             <Scanner key={activeSession.id} sessionId={activeSession.id} csrfToken={csrfToken} onRecord={handleScanRecord} onNotFound={() => playNotFoundSound(soundKeyRef.current)} />
             <ItemSummary items={items} order="recent" />
           </div>
-          <aside className="scan-layout__aside" aria-label="Session tools">
+          <aside className="scan-layout__aside" aria-label={t("shell.scan.toolsLabel")}>
             <div className="panel session-totals">
-              <h2>Session totals</h2>
-              <div className="session-totals__row"><span>Scan attempts</span><strong>{activeSession.totalScans}</strong></div>
-              <div className="session-totals__row"><span>Matched scans</span><strong>{activeSession.matchedScans}</strong></div>
+              <h2>{t("shell.scan.totalsTitle")}</h2>
+              <div className="session-totals__row"><span>{t("shell.scan.attempts")}</span><strong>{formatNumber(activeSession.totalScans)}</strong></div>
+              <div className="session-totals__row"><span>{t("shell.scan.matched")}</span><strong>{formatNumber(activeSession.matchedScans)}</strong></div>
             </div>
             <RecentScans records={records} />
             <NotFoundSoundSetting csrfToken={csrfToken} onSoundChange={(key) => {

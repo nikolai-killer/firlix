@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { ApiError } from "../../api/client";
 import type { Company } from "../../api/types";
 import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
+import { useLocale } from "../../i18n/LocaleContext";
+import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { saveCompany } from "./catalogApi";
 
 interface CompanyFormProps {
@@ -11,17 +14,18 @@ interface CompanyFormProps {
 }
 
 export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
+  const { locale, t } = useLocale();
   const [name, setName] = useState(company?.name ?? "");
   const [discountPercent, setDiscountPercent] = useState(company ? String(company.discountPercent) : "0");
   const [priority, setPriority] = useState(company ? String(company.priority) : "0");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<LocalizedMessage | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setName(company?.name ?? "");
     setDiscountPercent(company ? String(company.discountPercent) : "0");
     setPriority(company ? String(company.priority) : "0");
-    setError("");
+    setError(null);
   }, [company?.id, company?.name, company?.discountPercent, company?.priority]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -30,19 +34,19 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
     const discount = Number(discountPercent);
     const order = Number(priority);
     if (!cleanName) {
-      setError("Enter a company name.");
+      setError(catalogMessage("catalog.companyForm.error.name"));
       return;
     }
     if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
-      setError("Discount must be a number from 0 to 100.");
+      setError(catalogMessage("catalog.companyForm.error.discount"));
       return;
     }
     if (!Number.isFinite(order)) {
-      setError("Priority must be a finite number.");
+      setError(catalogMessage("catalog.companyForm.error.priority"));
       return;
     }
     if (saving) return;
-    setError("");
+    setError(null);
     setSaving(true);
     try {
       const saved = await saveCompany(company?.id ?? null, {
@@ -52,7 +56,9 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
       }, csrfToken);
       onSaved(saved, !company);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Company details could not be saved.");
+      setError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "catalog.companyForm.error.generic")
+        : catalogMessage("catalog.companyForm.error.generic"));
     } finally {
       setSaving(false);
     }
@@ -62,16 +68,16 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
     <section className="panel company-form-panel" aria-labelledby="company-form-heading">
       <div className="panel-heading">
         <div>
-          <h2 id="company-form-heading">{company ? "Company terms" : "Add a company"}</h2>
-          <p>{company ? "Changes apply to future scans only." : "Set supplier terms before adding catalog items."}</p>
+          <h2 id="company-form-heading">{company ? t("catalog.companyForm.existingTitle") : t("catalog.companyForm.newTitle")}</h2>
+          <p>{company ? t("catalog.companyForm.existingIntro") : t("catalog.companyForm.newIntro")}</p>
         </div>
       </div>
       <form className="stack-form" onSubmit={handleSubmit}>
-        <FormField id="company-name" label="Company name">
+        <FormField id="company-name" label={t("catalog.companyForm.name")}>
           <input id="company-name" name="companyName" required value={name} onChange={(event) => setName(event.target.value)} />
         </FormField>
         <div className="form-grid">
-          <FormField id="discount-percent" label="Discount (%)" hint="From 0 to 100.">
+          <FormField id="discount-percent" label={t("catalog.companyForm.discount")} hint={t("catalog.companyForm.discountHint")}>
             <input
               id="discount-percent"
               name="discountPercent"
@@ -84,7 +90,7 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
               onChange={(event) => setDiscountPercent(event.target.value)}
             />
           </FormField>
-          <FormField id="company-priority" label="Priority" hint="Lower numbers are preferred.">
+          <FormField id="company-priority" label={t("catalog.companyForm.priority")} hint={t("catalog.companyForm.priorityHint")}>
             <input
               id="company-priority"
               name="priority"
@@ -96,8 +102,8 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
             />
           </FormField>
         </div>
-        {error && <p className="form-alert" role="alert">{error}</p>}
-        <Button type="submit" disabled={saving}>{saving ? "Saving company…" : company ? "Save company" : "Create company"}</Button>
+        {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
+        <Button type="submit" disabled={saving}>{saving ? t("catalog.companyForm.save") : company ? t("catalog.companyForm.save") : t("catalog.companyForm.create")}</Button>
       </form>
     </section>
   );

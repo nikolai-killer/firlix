@@ -219,27 +219,40 @@ def test_import_preview_reports_each_line_and_does_not_write_catalog(
         "0002;Missing price;00000002;bad\n"
     )
 
+    file = {"file": ("items.csv", csv_data.encode("utf-8"), "text/csv")}
     preview = api.post(
         f"/api/v1/companies/{company['id']}/imports/preview",
-        files={"file": ("items.csv", csv_data.encode("utf-8"), "text/csv")},
-        headers=browser_headers,
+        files=file,
+        headers={**browser_headers, "Accept-Language": "en"},
+    )
+    german_preview = api.post(
+        f"/api/v1/companies/{company['id']}/imports/preview",
+        files=file,
+        headers={**browser_headers, "Accept-Language": "de"},
     )
 
-    assert preview.status_code == 200
+    assert preview.status_code == german_preview.status_code == 200
     body = preview.json()
-    assert body["acceptedCount"] == 1
-    assert body["rejectedCount"] == 1
+    german_body = german_preview.json()
+    assert body.keys() == german_body.keys()
+    assert body["acceptedCount"] == german_body["acceptedCount"] == 1
+    assert body["rejectedCount"] == german_body["rejectedCount"] == 1
     assert [row["lineNumber"] for row in body["rows"]] == [2, 3]
-    assert body["rows"][0]["accepted"] is True
-    assert body["rows"][0]["values"] == {
+    assert [row["lineNumber"] for row in german_body["rows"]] == [2, 3]
+    assert body["rows"][0]["accepted"] is german_body["rows"][0]["accepted"] is True
+    expected_values = {
         "articleNumber": "0001",
         "description": "First item",
         "ean": "00000001",
         "nettoPrice": "1.25",
     }
-    assert body["rows"][0]["reason"] is None
-    assert body["rows"][1]["accepted"] is False
-    assert body["rows"][1]["reason"]
+    assert body["rows"][0]["values"] == german_body["rows"][0]["values"] == expected_values
+    assert body["rows"][0]["reason"] is german_body["rows"][0]["reason"] is None
+    assert body["rows"][1]["accepted"] is german_body["rows"][1]["accepted"] is False
+    assert "Netto must be a nonnegative decimal" in body["rows"][1]["reason"]
+    assert "Netto muss eine nichtnegative Dezimalzahl" in german_body["rows"][1]["reason"]
+    assert body["rows"][1]["values"] == german_body["rows"][1]["values"]
+    assert body["rows"][1].keys() == german_body["rows"][1].keys()
     db_session.expire_all()
     assert db_session.query(CatalogItem).count() == 0
 
@@ -335,6 +348,63 @@ def test_import_commit_upserts_revalidates_conflicts_and_commits_valid_rows(
     assert db_session.query(CatalogItem).filter_by(
         company_id=company.id, article_number="0002"
     ).one().ean == "00000002"
+
+
+def test_import_commit_row_reasons_follow_locale_and_preserve_response_data(
+    catalog_api, browser_headers, db_session
+):
+    api = catalog_api
+    company = make_company(db_session, name="Localized import supplier")
+    existing = make_catalog_item(
+        db_session,
+        company,
+        article_number="0009",
+        description="Existing item",
+        ean="00000009",
+        netto_price=Decimal("9.00"),
+    )
+    db_session.commit()
+    payload = {
+        "rows": [
+            {
+                "lineNumber": 2,
+                "articleNumber": "0002",
+                "description": "Conflicting EAN",
+                "ean": "00000009",
+                "nettoPrice": "5.00",
+            }
+        ]
+    }
+    responses = {}
+    for locale in ("en", "de"):
+        response = api.post(
+            f"/api/v1/companies/{company.id}/imports/commit",
+            json=payload,
+            headers={**_mutation_headers(browser_headers), "Accept-Language": locale},
+        )
+        assert response.status_code == 200
+        responses[locale] = response.json()
+
+    english, german = responses["en"], responses["de"]
+    assert english.keys() == german.keys() == {"rows", "acceptedCount", "rejectedCount"}
+    assert english["acceptedCount"] == german["acceptedCount"] == 0
+    assert english["rejectedCount"] == german["rejectedCount"] == 1
+    english_row, german_row = english["rows"][0], german["rows"][0]
+    assert english_row.keys() == german_row.keys() == {"lineNumber", "accepted", "values", "reason"}
+    assert english_row["lineNumber"] == german_row["lineNumber"] == 2
+    assert english_row["accepted"] is german_row["accepted"] is False
+    assert english_row["values"] == german_row["values"] == {
+        "articleNumber": "0002",
+        "description": "Conflicting EAN",
+        "ean": "00000009",
+        "nettoPrice": "5.00",
+    }
+    assert "already used by this company" in english_row["reason"]
+    assert "bereits verwendet" in german_row["reason"]
+    assert english_row["reason"] != german_row["reason"]
+    db_session.expire_all()
+    assert db_session.query(CatalogItem).filter_by(company_id=company.id).count() == 1
+    assert db_session.get(CatalogItem, existing.id) is not None
 
 
 def test_import_commit_rolls_back_every_row_on_systemic_database_failure(

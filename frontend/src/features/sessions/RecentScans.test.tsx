@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ScanRecord } from "../../api/types";
+import { LocaleProvider } from "../../i18n/LocaleContext";
 import { RecentScans } from "./RecentScans";
 
 const records: ScanRecord[] = [
@@ -13,7 +14,7 @@ const records: ScanRecord[] = [
 
 describe("RecentScans", () => {
   it("renders scan activity newest first and explains unmatched and ambiguous outcomes", () => {
-    render(<RecentScans records={records} />);
+    render(<LocaleProvider initialLocale="en"><RecentScans records={records} /></LocaleProvider>);
 
     const entries = screen.getAllByRole("listitem");
     expect(within(entries[0]).getByText("0002")).toBeInTheDocument();

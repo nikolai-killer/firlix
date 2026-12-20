@@ -4,6 +4,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.localization import translate
 from app.models import NotFoundSoundPreference
 
 ALLOWED_SOUND_KEYS = frozenset({"fail1", "fail2", "fail3"})
@@ -28,14 +29,12 @@ def get_not_found_sound(db: Session) -> str:
                 return preference.sound_key
         except SQLAlchemyError:
             db.rollback()
-        raise AppError(
-            503, "service_unavailable", "The database is temporarily unavailable."
-        ) from error
+        raise AppError(503, "service_unavailable", translate("preferences.database_unavailable")) from error
 
 
 def set_not_found_sound(db: Session, sound_key: str) -> str:
     if sound_key not in ALLOWED_SOUND_KEYS:
-        raise AppError(422, "validation_error", "The selected sound is not available.")
+        raise AppError(422, "validation_error", translate("preferences.sound_unavailable"))
 
     try:
         with db.begin():
@@ -55,6 +54,4 @@ def set_not_found_sound(db: Session, sound_key: str) -> str:
                 return sound_key
         except SQLAlchemyError:
             db.rollback()
-        raise AppError(
-            503, "service_unavailable", "The database is temporarily unavailable."
-        ) from error
+        raise AppError(503, "service_unavailable", translate("preferences.database_unavailable")) from error

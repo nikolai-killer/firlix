@@ -3,6 +3,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.localization import translate
 from app.models import CatalogItem
 from app.schemas.catalog_import import ImportCommitRow, ImportPreviewRow
 from app.services.catalog import (
@@ -26,7 +27,7 @@ def _rejected(row: ImportCommitRow, reason: str) -> ImportPreviewRow:
         lineNumber=row.line_number,
         accepted=False,
         values=_row_values(row),
-        reason=f"Line {row.line_number}: {reason}",
+        reason=translate("imports.row_prefix", line_number=row.line_number, reason=reason),
     )
 
 
@@ -42,7 +43,7 @@ def commit_import(
     try:
         for row in rows:
             if row.line_number in seen_line_numbers:
-                outcomes.append(_rejected(row, "line number is repeated in the request."))
+                outcomes.append(_rejected(row, translate("imports.repeated_line")))
                 continue
             seen_line_numbers.add(row.line_number)
 
@@ -62,7 +63,7 @@ def commit_import(
                 outcomes.append(
                     _rejected(
                         row,
-                        f"EAN {row.ean} is already present on import line {duplicate_line}.",
+                        translate("imports.duplicate_ean", ean=row.ean, line_number=duplicate_line),
                     )
                 )
                 continue
@@ -101,7 +102,6 @@ def commit_import(
                 existing.netto_price = row.netto_price
                 existing.is_active = True
 
-            # Surface database failures while still inside the all-or-nothing batch.
             db.flush()
             accepted_eans[row.ean] = row.line_number
             outcomes.append(
@@ -119,7 +119,7 @@ def commit_import(
         raise AppError(
             503,
             "service_unavailable",
-            "The database is temporarily unavailable; no import rows were saved.",
+            translate("imports.database_unavailable"),
         ) from exc
 
     accepted_count = sum(outcome.accepted for outcome in outcomes)

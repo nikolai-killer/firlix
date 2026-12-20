@@ -7,6 +7,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import Settings
+from app.core.localization import translate
 
 
 class ConfiguredBoundaryMiddleware:
@@ -31,7 +32,7 @@ class ConfiguredBoundaryMiddleware:
         except ValueError:
             host_header = ""
         if host_header != self.api_host:
-            await JSONResponse(status_code=400, content={"code": "invalid_host", "message": "This API host is not configured.", "details": None})(scope, receive, send)
+            await JSONResponse(status_code=400, content={"code": "invalid_host", "message": translate("boundary.invalid_host"), "details": None})(scope, receive, send)
             return
 
         client = scope.get("client")
@@ -50,7 +51,7 @@ class ConfiguredBoundaryMiddleware:
         if scope.get("method", "GET").upper() in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = headers.get(b"origin", b"").decode("latin-1").rstrip("/")
             if origin != self.frontend_origin:
-                await JSONResponse(status_code=403, content={"code": "origin_forbidden", "message": "The request origin is not allowed.", "details": None})(scope, receive, send)
+                await JSONResponse(status_code=403, content={"code": "origin_forbidden", "message": translate("boundary.origin_forbidden"), "details": None})(scope, receive, send)
                 return
 
         await self.app(scope, receive, send)

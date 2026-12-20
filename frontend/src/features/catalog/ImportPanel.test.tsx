@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../../i18n/LocaleContext";
+import { LanguageSwitch } from "../../components/LanguageSwitch";
 import { ImportPanel } from "./ImportPanel";
 
 function jsonResponse(body: unknown) {
@@ -31,7 +33,7 @@ describe("ImportPanel", () => {
         { ...rejectedRow, outcome: "rejected" },
       ] }));
     const user = userEvent.setup();
-    render(<ImportPanel companyId="company-1" csrfToken="csrf" />);
+    render(<LocaleProvider initialLocale="en"><ImportPanel companyId="company-1" csrfToken="csrf" /></LocaleProvider>);
 
     const file = new File(
       ["Artikelnummer;Artikelbezeichnung;EAN;Netto\n0007;Picture book;00001234;5.00\n0008;Puzzle;00005678;bad"],
@@ -58,8 +60,36 @@ describe("ImportPanel", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("replaces stale server row reasons when the display language changes", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ rows: [rejectedRow] }));
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider initialLocale="en">
+        <LanguageSwitch />
+        <ImportPanel companyId="company-1" csrfToken="csrf" />
+      </LocaleProvider>,
+    );
+
+    const file = new File(
+      ["Artikelnummer;Artikelbezeichnung;EAN;Netto\n0008;Puzzle;00005678;bad"],
+      "items.csv",
+      { type: "text/csv" },
+    );
+    await user.upload(screen.getByLabelText("Supplier file", { exact: true }), file);
+    await user.click(screen.getByRole("button", { name: /preview import/i }));
+    const row = await screen.findByRole("row", { name: /puzzle/i });
+    expect(row).toHaveTextContent(/netto must be a decimal/i);
+
+    await user.click(screen.getByRole("radio", { name: "Deutsch" }));
+
+    expect(row).toHaveTextContent(/Importgründe stammen aus der vorherigen Sprache/i);
+    expect(row).not.toHaveTextContent(/netto must be a decimal/i);
+    expect(row).toHaveTextContent("0008");
+    expect(row).toHaveTextContent("Puzzle");
+  });
+
   it("requires a selected company before a file can be previewed", () => {
-    render(<ImportPanel companyId={null} csrfToken="csrf" />);
+    render(<LocaleProvider initialLocale="en"><ImportPanel companyId={null} csrfToken="csrf" /></LocaleProvider>);
 
     expect(screen.getByRole("button", { name: /preview import/i })).toBeDisabled();
     expect(screen.getByText(/choose a company before importing/i)).toBeInTheDocument();

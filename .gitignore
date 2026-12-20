@@ -50,4 +50,9 @@ dist/
 build/
 coverage/
 *.log
+*.tmp
+*.swp
+.vscode/
+.idea/
+Thumbs.db
 .DS_Store

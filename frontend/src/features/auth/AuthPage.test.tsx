@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../../i18n/LocaleContext";
 import { AuthPage } from "./AuthPage";
 
 function jsonResponse(body: unknown, status = 200) {
@@ -23,14 +24,20 @@ describe("AuthPage", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<AuthPage onAuthenticated={vi.fn()} />);
+    render(<LocaleProvider initialLocale="en"><AuthPage onAuthenticated={vi.fn()} /></LocaleProvider>);
 
     await user.type(screen.getByRole("textbox", { name: /username/i }), "shop-operator");
     await user.type(screen.getByLabelText(/password/i), "wrong-pass");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/incorrect/i);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/incorrect/i);
     expect(screen.getByRole("textbox", { name: /username/i })).toHaveValue("shop-operator");
+
+    await user.click(screen.getByRole("radio", { name: "Deutsch" }));
+    expect(alert).toHaveTextContent(/Anmeldung fehlgeschlagen/i);
+    expect(alert).not.toHaveTextContent(/incorrect/i);
+    expect(screen.getByRole("textbox", { name: /Benutzername/i })).toHaveValue("shop-operator");
   });
 
   it("passes the returned CSRF token to the authenticated application", async () => {
@@ -39,7 +46,7 @@ describe("AuthPage", () => {
     );
     const onAuthenticated = vi.fn();
     const user = userEvent.setup();
-    render(<AuthPage onAuthenticated={onAuthenticated} />);
+    render(<LocaleProvider initialLocale="en"><AuthPage onAuthenticated={onAuthenticated} /></LocaleProvider>);
 
     await user.type(screen.getByRole("textbox", { name: /username/i }), "operator");
     await user.type(screen.getByLabelText(/password/i), "secret");
@@ -62,7 +69,7 @@ describe("AuthPage", () => {
     );
     const onAuthenticated = vi.fn();
     const user = userEvent.setup();
-    render(<AuthPage onAuthenticated={onAuthenticated} />);
+    render(<LocaleProvider initialLocale="en"><AuthPage onAuthenticated={onAuthenticated} /></LocaleProvider>);
 
     await user.type(screen.getByRole("textbox", { name: /username/i }), "operator");
     await user.type(screen.getByLabelText(/password/i), "secret");

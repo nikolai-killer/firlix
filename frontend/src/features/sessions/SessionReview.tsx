@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { ApiError } from "../../api/client";
 import type { InventorySession, ItemSummaryRecord, ScanRecord } from "../../api/types";
 import { Button } from "../../components/Button";
+import { useLocale } from "../../i18n/LocaleContext";
+import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { ItemSummary } from "./ItemSummary";
 import { RecentScans } from "./RecentScans";
 import { exportSession, readSession, readSessionItems, readSessionScans } from "./sessionApi";
@@ -18,19 +20,20 @@ function safeFilename(name: string): string {
 }
 
 export function SessionReview({ session, onBack }: SessionReviewProps) {
+  const { locale, t, formatDate, formatNumber } = useLocale();
   const [sessionDetails, setSessionDetails] = useState(session);
   const [records, setRecords] = useState<ScanRecord[]>([]);
   const [items, setItems] = useState<ItemSummaryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
-  const [error, setError] = useState("");
-  const [exportError, setExportError] = useState("");
-  const [exportStatus, setExportStatus] = useState("");
+  const [error, setError] = useState<LocalizedMessage | null>(null);
+  const [exportError, setExportError] = useState<LocalizedMessage | null>(null);
+  const [exportStatus, setExportStatus] = useState<LocalizedMessage | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    setError("");
+    setError(null);
     Promise.all([
       readSession(session.id),
       readSessionScans(session.id),
@@ -43,7 +46,10 @@ export function SessionReview({ session, onBack }: SessionReviewProps) {
         setItems(itemResult);
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof ApiError ? reason.message : "Session history could not be loaded.");
+        if (!active) return;
+        setError(reason instanceof ApiError
+          ? serverMessage(reason.message, reason.locale, "sessions.review.loadError")
+          : catalogMessage("sessions.review.loadError"));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -54,8 +60,8 @@ export function SessionReview({ session, onBack }: SessionReviewProps) {
   async function handleExport() {
     if (exporting) return;
     setExporting(true);
-    setExportError("");
-    setExportStatus("");
+    setExportError(null);
+    setExportStatus(null);
     try {
       const file = await exportSession(session.id);
       const fileUrl = URL.createObjectURL(file);
@@ -67,9 +73,11 @@ export function SessionReview({ session, onBack }: SessionReviewProps) {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
-      setExportStatus(`CSV for ${session.name} is ready to download.`);
+      setExportStatus(catalogMessage("sessions.review.exportStatus", { name: session.name }));
     } catch (reason) {
-      setExportError(reason instanceof Error ? reason.message : "The session export could not be downloaded.");
+      setExportError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "sessions.review.exportError")
+        : catalogMessage("sessions.review.exportError"));
     } finally {
       setExporting(false);
     }
@@ -80,26 +88,26 @@ export function SessionReview({ session, onBack }: SessionReviewProps) {
       <header className="page-heading page-heading--with-action">
         <div>
           <h1>{sessionDetails.name}</h1>
-          <p>Saved session review · created {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(sessionDetails.createdAt))}</p>
+          <p>{t("sessions.review.subtitle", { createdAt: formatDate(sessionDetails.createdAt, { dateStyle: "medium" }) })}</p>
         </div>
         <div className="page-heading__actions">
-          <Button type="button" variant="secondary" onClick={onBack}>Back to sessions</Button>
+          <Button type="button" variant="secondary" onClick={onBack}>{t("sessions.review.back")}</Button>
           <Button type="button" onClick={() => void handleExport()} disabled={exporting}>
-            {exporting ? "Preparing CSV…" : "Download CSV"}
+            {exporting ? t("sessions.review.preparing") : t("sessions.review.download")}
           </Button>
         </div>
       </header>
-      {error && <p className="form-alert" role="alert">{error}</p>}
-      {exportError && <p className="form-alert" role="alert">{exportError}</p>}
-      {exportStatus && <p className="inline-success" role="status" aria-live="polite">{exportStatus}</p>}
+      {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
+      {exportError && <p className="form-alert" role="alert">{displayMessage(locale, exportError)}</p>}
+      {exportStatus && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, exportStatus)}</p>}
       {loading ? (
-        <p className="quiet-message" role="status">Loading saved session…</p>
+        <p className="quiet-message" role="status">{t("sessions.review.loading")}</p>
       ) : (
         <>
-          <div className="review-stats" aria-label="Session totals">
-            <div className="review-stat"><span>Scan attempts</span><strong>{sessionDetails.totalScans}</strong></div>
-            <div className="review-stat"><span>Matched scans</span><strong>{sessionDetails.matchedScans}</strong></div>
-            <div className="review-stat"><span>Distinct items</span><strong>{items.length}</strong></div>
+          <div className="review-stats" aria-label={t("sessions.review.statsLabel")}>
+            <div className="review-stat"><span>{t("sessions.review.stat.scanAttempts")}</span><strong>{formatNumber(sessionDetails.totalScans)}</strong></div>
+            <div className="review-stat"><span>{t("sessions.review.stat.matchedScans")}</span><strong>{formatNumber(sessionDetails.matchedScans)}</strong></div>
+            <div className="review-stat"><span>{t("sessions.review.stat.distinctItems")}</span><strong>{formatNumber(items.length)}</strong></div>
           </div>
           <ItemSummary items={items} />
           <RecentScans records={records} />
