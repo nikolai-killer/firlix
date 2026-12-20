@@ -51,8 +51,8 @@ def test_operator_can_import_scan_review_export_and_resume() -> None:
 
             page.get_by_label("Session name").fill(session_name)
             page.get_by_role("radio", name="Deutsch").click()
-            expect(page.get_by_role("heading", name="Sitzung auswählen")).to_be_visible()
-            expect(page.get_by_label("Sitzungsname")).to_have_value(session_name)
+            expect(page.get_by_role("heading", name="Session auswählen")).to_be_visible()
+            expect(page.get_by_label("Sessionname")).to_have_value(session_name)
             page.get_by_role("radio", name="English").click()
             expect(page.get_by_role("heading", name="Choose a session")).to_be_visible()
             expect(page.get_by_label("Session name")).to_have_value(session_name)

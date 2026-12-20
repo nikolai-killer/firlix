@@ -62,10 +62,10 @@ def test_login_error_messages_follow_request_locale(
 @pytest.mark.parametrize(
     ("accept_language", "expected_message"),
     [
-        ("de", "Der Sitzungsname muss 1 bis 200 nicht aus Leerzeichen bestehende Zeichen enthalten."),
+        ("de", "Der Sessionname muss 1 bis 200 nicht aus Leerzeichen bestehende Zeichen enthalten."),
         ("en", "Session name must contain 1 to 200 non-whitespace characters."),
-        (None, "Der Sitzungsname muss 1 bis 200 nicht aus Leerzeichen bestehende Zeichen enthalten."),
-        ("fr-CA", "Der Sitzungsname muss 1 bis 200 nicht aus Leerzeichen bestehende Zeichen enthalten."),
+        (None, "Der Sessionname muss 1 bis 200 nicht aus Leerzeichen bestehende Zeichen enthalten."),
+        ("fr-CA", "Der Sessionname muss 1 bis 200 nicht aus Leerzeichen bestehende Zeichen enthalten."),
     ],
 )
 def test_request_validation_messages_follow_request_locale(
