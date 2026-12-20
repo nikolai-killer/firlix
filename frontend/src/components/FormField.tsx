@@ -6,10 +6,11 @@ interface FormFieldProps {
   label: string;
   hint?: string;
   error?: string;
+  action?: ReactNode;
   children: ReactNode;
 }
 
-export function FormField({ id, label, hint, error, children }: FormFieldProps) {
+export function FormField({ id, label, hint, error, action, children }: FormFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = fieldDescriptionIds(id, hint, error);
@@ -36,11 +37,16 @@ export function FormField({ id, label, hint, error, children }: FormFieldProps) 
   });
 
   return (
-    <div className={`form-field${error ? " form-field--error" : ""}`}>
+    <div className={`form-field${error ? " form-field--error" : ""}${hint || error ? " form-field--with-support" : ""}${action ? " form-field--with-action" : ""}`}>
       <label className="form-field__label" htmlFor={id}>{label}</label>
-      {accessibleChildren}
-      {hint && <p className="form-field__hint" id={hintId}>{hint}</p>}
-      {error && <p className="form-field__error" id={errorId} role="alert">{error}</p>}
+      <div className="form-field__control">{accessibleChildren}</div>
+      {(hint || error) && (
+        <div className="form-field__support">
+          {hint && <p className="form-field__hint" id={hintId}>{hint}</p>}
+          {error && <p className="form-field__error" id={errorId} role="alert">{error}</p>}
+        </div>
+      )}
+      {action && <div className="form-field__action">{action}</div>}
     </div>
   );
 }

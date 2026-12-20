@@ -27,4 +27,19 @@ describe("FormField accessibility", () => {
     expect(control).toHaveAttribute("id", "barcode");
     expect(control).toHaveAttribute("aria-describedby", "format-help barcode-hint");
   });
+
+  it("keeps a field action in its own layout slot alongside the control", () => {
+    render(
+      <FormField id="supplier-file" label="Supplier file" hint="CSV header format." action={<button type="submit">Preview</button>}>
+        <input id="supplier-file" type="file" />
+      </FormField>,
+    );
+
+    const control = screen.getByLabelText("Supplier file");
+    const field = screen.getByText("Supplier file").closest(".form-field");
+    expect(control).toHaveAttribute("aria-describedby", "supplier-file-hint");
+    expect(field).toHaveClass("form-field--with-action");
+    expect(screen.getByRole("button", { name: "Preview" }).parentElement).toHaveClass("form-field__action");
+    expect(screen.getByText("CSV header format.").parentElement).toHaveClass("form-field__support");
+  });
 });

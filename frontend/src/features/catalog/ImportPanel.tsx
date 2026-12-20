@@ -102,7 +102,16 @@ export function ImportPanel({ companyId, csrfToken, onCommitted }: ImportPanelPr
       </div>
       {!companyId && <p className="empty-state">{t("catalog.import.noCompany")}</p>}
       <form className="import-form" onSubmit={handlePreview}>
-        <FormField id="supplier-file" label={t("catalog.import.file")} hint={t("catalog.import.fileHint")}>
+        <FormField
+          id="supplier-file"
+          label={t("catalog.import.file")}
+          hint={t("catalog.import.fileHint")}
+          action={(
+            <Button type="submit" variant="secondary" disabled={!companyId || !file || working}>
+              {working && !previewed ? t("catalog.import.previewing") : t("catalog.import.preview")}
+            </Button>
+          )}
+        >
           <input
             accept=".csv,.txt,text/csv,text/plain"
             disabled={!companyId || working}
@@ -119,9 +128,6 @@ export function ImportPanel({ companyId, csrfToken, onCommitted }: ImportPanelPr
             }}
           />
         </FormField>
-        <Button type="submit" variant="secondary" disabled={!companyId || !file || working}>
-          {working && !previewed ? t("catalog.import.previewing") : t("catalog.import.preview")}
-        </Button>
       </form>
       {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
       {status && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, status)}</p>}
