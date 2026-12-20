@@ -418,16 +418,21 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
 .catalog-management-grid { display: grid; grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.3fr); align-items: start; gap: 18px; margin-bottom: 18px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .form-grid--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.item-management { margin-bottom: 19px; }
+.item-management, .add-item-panel { margin-bottom: 19px; }
+.item-table-toolbar { margin-bottom: 14px; }
+.item-table-toolbar .form-field { width: min(100%, 460px); }
+.item-table-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--color-border); }
+.item-table-footer > p { margin: 0; color: var(--color-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pagination { display: flex; align-items: center; gap: 9px; }
+.pagination > span { color: var(--color-text-secondary); font-size: 13px; white-space: nowrap; }
+.pagination .button { min-height: 38px; padding: 7px 11px; }
 .table-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 5px; }
 .table-actions .button { min-height: 38px; padding: 6px 9px; font-size: 12px; }
 .table-actions .button.icon-button { width: 38px; min-width: 38px; padding: 6px; }
 .table-actions .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .item-edit-form { display: grid; grid-template-columns: repeat(4, minmax(130px, 1fr)) auto auto; align-items: end; gap: 12px; }
 .item-edit-form .button { white-space: nowrap; }
-.add-item-details { margin-top: 17px; border-top: 1px solid var(--color-border); }
-.add-item-details summary { padding-top: 16px; color: var(--color-primary); cursor: pointer; font-weight: 650; }
-.add-item-form { margin-top: 16px; }
+.add-item-form { margin-top: 0; }
 .import-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
 .import-form input[type="file"] { padding: 7px; font-size: 13px; }
 .import-results { margin-top: 22px; }
@@ -519,9 +524,12 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
   .item-summary tbody th[scope="row"] { grid-column: 1 / -1; font-size: 14px; }
   .item-summary tbody td::before, .import-results tbody td::before { display: block; margin-bottom: 2px; color: var(--color-text-muted); font-size: 11px; font-weight: 600; content: attr(data-label); }
   .item-management .table-wrap { overflow-x: auto; }
-  .item-management table { min-width: 660px; }
+  .item-management table { min-width: 600px; }
+  .item-table-footer { align-items: flex-start; flex-direction: column; }
+  .pagination { width: 100%; justify-content: space-between; }
   .item-edit-form { grid-template-columns: minmax(0, 1fr); padding: 10px 0; }
   .item-edit-form .button { width: 100%; }
+  .add-item-form > .button { width: 100%; }
   .auth-panel { padding: 24px 20px; }
 }
 @media (prefers-reduced-motion: reduce) {

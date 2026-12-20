@@ -139,13 +139,13 @@ describe("SessionReview", () => {
     render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /delete session/i }));
-    const dialog = screen.getByRole("alertdialog", { name: /delete this session permanently/i });
-    expect(dialog).toHaveTextContent(/friday count/);
+    const dialog = screen.getByRole("dialog", { name: /delete this session permanently/i });
+    expect(dialog).toHaveTextContent(/friday count/i);
     expect(dialog).toHaveTextContent(/all scans saved in it/);
     expect(dialog).toHaveTextContent(/cannot be undone/);
 
     await user.click(within(dialog).getByRole("button", { name: /keep session/i }));
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
@@ -156,7 +156,7 @@ describe("SessionReview", () => {
     render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={onDeleted} /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /delete session/i }));
-    const dialog = screen.getByRole("alertdialog", { name: /delete this session permanently/i });
+    const dialog = screen.getByRole("dialog", { name: /delete this session permanently/i });
     await user.click(within(dialog).getByRole("button", { name: /delete session/i }));
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
@@ -164,6 +164,6 @@ describe("SessionReview", () => {
     expect(new URL(String(deleteUrl)).pathname).toBe("/api/v1/sessions/session-only-1");
     expect(deleteOptions).toEqual(expect.objectContaining({ method: "DELETE" }));
     expect(new Headers(deleteOptions?.headers).get("X-CSRF-Token")).toBe("csrf");
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
