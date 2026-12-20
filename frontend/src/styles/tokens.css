@@ -370,6 +370,7 @@ thead { background: var(--color-surface-muted); }
 th, td { padding: 11px 10px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
 thead th { color: var(--color-text-secondary); font-size: 12px; font-weight: 650; }
 tbody th[scope="row"] { font-size: 14px; font-weight: 630; }
+.item-management tbody th, .item-management tbody td { vertical-align: middle; }
 tbody td { color: var(--color-text-secondary); font-size: 13px; }
 tbody tr:last-child > * { border-bottom: 0; }
 tbody tr:hover { background: #fafbfe; }
@@ -426,7 +427,7 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
 .pagination { display: flex; align-items: center; gap: 9px; }
 .pagination > span { color: var(--color-text-secondary); font-size: 13px; white-space: nowrap; }
 .pagination .button { min-height: 38px; padding: 7px 11px; }
-.table-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 5px; }
+.table-actions { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 5px; padding-right: 8px; }
 .table-actions .button { min-height: 38px; padding: 6px 9px; font-size: 12px; }
 .table-actions .button.icon-button { width: 38px; min-width: 38px; padding: 6px; }
 .table-actions .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
