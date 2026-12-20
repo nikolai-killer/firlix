@@ -211,6 +211,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         items={items}
         csrfToken={csrfToken}
         onReload={reloadItems}
+        onItemRemoved={(itemId) => setItems((current) => current.filter((item) => item.id !== itemId))}
         onStatus={showStatus}
       />
       {loadingItems && <p className="quiet-message" role="status">{t("catalog.loadingItems")}</p>}

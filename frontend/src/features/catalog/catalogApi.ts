@@ -53,7 +53,7 @@ export async function listCompanies(): Promise<Company[]> {
 }
 
 export async function listCompanyItems(companyId: string): Promise<CatalogItem[]> {
-  const response = await apiRequest<unknown>(`/companies/${encodeURIComponent(companyId)}/items?include_inactive=true`);
+  const response = await apiRequest<unknown>(`/companies/${encodeURIComponent(companyId)}/items`);
   return unwrapList<CatalogItem>(response, "items");
 }
 

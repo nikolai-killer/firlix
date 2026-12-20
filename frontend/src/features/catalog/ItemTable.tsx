@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import type { CatalogItem, ImportValues } from "../../api/types";
 import { Button } from "../../components/Button";
@@ -12,6 +12,7 @@ interface ItemTableProps {
   items: CatalogItem[];
   csrfToken: string;
   onReload: () => void;
+  onItemRemoved: (itemId: string) => void;
   onStatus: (message: LocalizedMessage) => void;
 }
 
@@ -27,7 +28,7 @@ function itemValues(item: CatalogItem): ImportValues {
   };
 }
 
-export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: ItemTableProps) {
+export function ItemTable({ companyId, items, csrfToken, onReload, onItemRemoved, onStatus }: ItemTableProps) {
   const { locale, t } = useLocale();
   const [newItem, setNewItem] = useState<ImportValues>(emptyItem);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -36,6 +37,35 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [deleteItem, setDeleteItem] = useState<CatalogItem | null>(null);
+  const [deleteError, setDeleteError] = useState<LocalizedMessage | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogWasOpen = useRef(false);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const itemHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (deleteItem) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      dialog.focus();
+    } else if (dialog.open) {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+      if (dialogWasOpen.current) {
+        if (deleteTriggerRef.current?.isConnected) deleteTriggerRef.current.focus();
+        else if (searchInputRef.current?.isConnected) searchInputRef.current.focus();
+        else itemHeadingRef.current?.focus();
+      }
+    }
+    dialogWasOpen.current = deleteItem !== null;
+  }, [deleteItem]);
 
   useEffect(() => {
     setSearch("");
@@ -43,11 +73,12 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
     setEditingId(null);
   }, [companyId]);
 
+  const activeItems = items.filter((item) => item.isActive);
   const normalizedSearch = search.trim().toLocaleLowerCase(locale);
   const filteredItems = normalizedSearch
-    ? items.filter((item) => [item.description, item.articleNumber, item.ean, item.nettoPrice]
+    ? activeItems.filter((item) => [item.description, item.articleNumber, item.ean, item.nettoPrice]
       .some((value) => value.toLocaleLowerCase(locale).includes(normalizedSearch)))
-    : items;
+    : activeItems;
   const pageCount = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageItems = filteredItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -101,16 +132,19 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
     }
   }
 
-  async function handleDeactivate(item: CatalogItem) {
-    if (saving) return;
+  async function handleDeactivate() {
+    if (!deleteItem || saving) return;
     setSaving(true);
+    setDeleteError(null);
     setError(null);
     try {
-      await deactivateItem(item.id, csrfToken);
+      await deactivateItem(deleteItem.id, csrfToken);
+      onItemRemoved(deleteItem.id);
+      setDeleteItem(null);
       onStatus(catalogMessage("catalog.itemTable.status.removed"));
       onReload();
     } catch (reason) {
-      setError(reason instanceof ApiError
+      setDeleteError(reason instanceof ApiError
         ? serverMessage(reason.message, reason.locale, "catalog.itemTable.error.remove")
         : catalogMessage("catalog.itemTable.error.remove"));
     } finally {
@@ -123,23 +157,24 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
       <section className="panel item-management" aria-labelledby="item-management-heading">
         <div className="panel-heading">
           <div>
-            <h2 id="item-management-heading">{t("catalog.itemTable.title")}</h2>
+            <h2 id="item-management-heading" ref={itemHeadingRef} tabIndex={-1}>{t("catalog.itemTable.title")}</h2>
             <p>{t("catalog.itemTable.intro")}</p>
           </div>
-          <span className="panel-count">{items.length}</span>
+          <span className="panel-count">{activeItems.length}</span>
         </div>
         {!companyId ? (
           <p className="empty-state">{t("catalog.itemTable.noCompany")}</p>
         ) : (
           <>
             {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
-            {items.length === 0 ? (
+            {activeItems.length === 0 ? (
               <p className="empty-state">{t("catalog.itemTable.empty")}</p>
             ) : (
               <>
                 <div className="item-table-toolbar">
                   <FormField id="article-search" label={t("catalog.itemTable.searchLabel")}>
                     <input
+                      ref={searchInputRef}
                       id="article-search"
                       type="search"
                       value={search}
@@ -216,7 +251,11 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
                                   className="icon-button"
                                   aria-label={t("catalog.itemTable.remove", { description: item.description })}
                                   title={t("catalog.itemTable.remove", { description: item.description })}
-                                  onClick={() => void handleDeactivate(item)}
+                                  onClick={(event) => {
+                                    deleteTriggerRef.current = event.currentTarget;
+                                    setDeleteError(null);
+                                    setDeleteItem(item);
+                                  }}
                                   disabled={saving}
                                 >
                                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -286,6 +325,37 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
           </form>
         </section>
       )}
+      <dialog
+        ref={dialogRef}
+        className="confirm-dialog"
+        aria-modal="true"
+        aria-labelledby="remove-item-title"
+        aria-describedby="remove-item-description"
+        tabIndex={-1}
+        onCancel={(event) => {
+          event.preventDefault();
+          if (!saving) setDeleteItem(null);
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget && !saving) setDeleteItem(null);
+        }}
+      >
+        <div className="confirm-dialog__content">
+          <h2 id="remove-item-title">{t("catalog.itemTable.confirmRemoveTitle")}</h2>
+          <p id="remove-item-description">
+            {deleteItem && t("catalog.itemTable.confirmRemoveDescription", { description: deleteItem.description })}
+          </p>
+          {deleteError && <p className="form-alert" role="alert">{displayMessage(locale, deleteError)}</p>}
+          <div className="confirm-dialog__actions">
+            <Button type="button" variant="secondary" disabled={saving} onClick={() => setDeleteItem(null)}>
+              {t("catalog.itemTable.cancelRemove")}
+            </Button>
+            <Button type="button" variant="danger" disabled={saving} onClick={() => void handleDeactivate()}>
+              {saving ? t("catalog.itemTable.removing") : t("catalog.itemTable.confirmRemoveAction")}
+            </Button>
+          </div>
+        </div>
+      </dialog>
     </>
   );
 }

@@ -28,6 +28,7 @@ function renderItemTable(items = createItems(12)) {
         items={items}
         csrfToken="csrf"
         onReload={vi.fn()}
+        onItemRemoved={vi.fn()}
         onStatus={vi.fn()}
       />
     </LocaleProvider>,

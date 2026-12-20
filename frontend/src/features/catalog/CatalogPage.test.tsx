@@ -54,13 +54,37 @@ describe("CatalogPage", () => {
     expect(deactivate.querySelector("svg")).toBeInTheDocument();
     expect(deactivate.textContent).toBe("");
     await user.click(deactivate);
+    const dialog = screen.getByRole("dialog", { name: /remove this item from the catalog/i });
+    expect(dialog).toHaveTextContent(/small atlas.*future scans.*session history remains unchanged/i);
+    expect(fetch).toHaveBeenCalledTimes(5);
+    await user.click(within(dialog).getByRole("button", { name: "Remove item" }));
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/items\/item-a$/),
       expect.objectContaining({ method: "DELETE" }),
     );
     const deleteCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/items/item-a"));
     expect(new Headers(deleteCall?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf");
+    expect(screen.queryByRole("row", { name: /small atlas/i })).not.toBeInTheDocument();
     expect(await screen.findByText(/item removed from future scans/i)).toBeInTheDocument();
+  });
+
+  it("keeps an article when its removal is canceled", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ companies }))
+      .mockResolvedValueOnce(jsonResponse({ items: [
+        { id: "item-a", companyId: "company-a", articleNumber: "001", description: "Small atlas", ean: "000100", nettoPrice: "8.00", isActive: true },
+      ] }));
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
+
+    const itemRow = await screen.findByRole("row", { name: /small atlas/i });
+    await user.click(within(itemRow).getByRole("button", { name: "Remove Small atlas" }));
+    const dialog = screen.getByRole("dialog", { name: /remove this item from the catalog/i });
+    await user.click(within(dialog).getByRole("button", { name: "Keep item" }));
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /small atlas/i })).toBeInTheDocument();
   });
 
   it("shows a styled confirmation before permanently deleting a company", async () => {
