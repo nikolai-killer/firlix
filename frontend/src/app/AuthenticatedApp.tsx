@@ -215,20 +215,26 @@ export function AuthenticatedApp() {
   if (currentView === "catalog") {
     content = <CatalogPage csrfToken={csrfToken} />;
   } else if (currentView === "sessions" && showReview && activeSession) {
-    content = <SessionReview session={activeSession} csrfToken={csrfToken} onBack={() => setShowReview(false)} />;
+    content = (
+      <SessionReview
+        session={activeSession}
+        csrfToken={csrfToken}
+        onBack={() => setShowReview(false)}
+        onDeleted={() => {
+          setActiveSession(null);
+          setRecords([]);
+          setItems([]);
+          setWorkspaceError(null);
+          setShowReview(false);
+        }}
+      />
+    );
   } else if (currentView === "sessions" || !activeSession) {
     content = (
       <SessionChooser
         csrfToken={csrfToken}
         onSelect={handleSessionSelected}
         onReview={handleReviewSession}
-        onSessionRemoved={(sessionId) => {
-          if (activeSession?.id !== sessionId) return;
-          setActiveSession(null);
-          setRecords([]);
-          setItems([]);
-          setWorkspaceError(null);
-        }}
       />
     );
   } else {

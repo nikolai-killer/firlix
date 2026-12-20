@@ -56,54 +56,29 @@ describe("SessionChooser", () => {
     expect(new Headers(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf");
   });
 
-  it("lists saved sessions and resumes the selected one", async () => {
+  it("shows only continue and review actions for saved sessions", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [savedSession] }));
     const onSelect = vi.fn();
-    const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><SessionChooser csrfToken="csrf" onSelect={onSelect} /></LocaleProvider>);
-
-    await user.click(await screen.findByRole("button", { name: /continue session spring shelves/i }));
-
-    expect(onSelect).toHaveBeenCalledWith(savedSession);
-    expect(screen.getByText(/14 scans/)).toBeInTheDocument();
-    expect(screen.getByText(/12 matched/)).toBeInTheDocument();
-  });
-
-  it("requires confirmation before removing a session and clears it from the list", async () => {
-    vi.mocked(fetch)
-      .mockResolvedValueOnce(jsonResponse({ sessions: [savedSession] }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    const onSessionRemoved = vi.fn();
+    const onReview = vi.fn();
     const user = userEvent.setup();
     render(
       <LocaleProvider initialLocale="en">
-        <SessionChooser csrfToken="csrf" onSelect={vi.fn()} onSessionRemoved={onSessionRemoved} />
+        <SessionChooser csrfToken="csrf" onSelect={onSelect} onReview={onReview} />
       </LocaleProvider>,
     );
 
-    await user.click(await screen.findByRole("button", { name: /remove session spring shelves/i }));
+    const continueButton = await screen.findByRole("button", { name: /continue session spring shelves/i });
+    const reviewButton = screen.getByRole("button", { name: /review session spring shelves/i });
+    const sessionRow = screen.getByRole("heading", { name: "Spring shelves" }).closest("li");
+    expect(sessionRow).not.toBeNull();
+    expect(within(sessionRow as HTMLElement).getAllByRole("button")).toHaveLength(2);
+    expect(screen.getByText(/14 scans/)).toBeInTheDocument();
+    expect(screen.getByText(/12 matched/)).toBeInTheDocument();
 
-    await waitFor(() => expect(onSessionRemoved).toHaveBeenCalledWith(savedSession.id));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/permanently remove session spring shelves/i));
-    expect(fetch).toHaveBeenLastCalledWith(
-      expect.stringMatching(/\/sessions\/session-123$/),
-      expect.objectContaining({ method: "DELETE" }),
-    );
-    expect(new Headers(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf");
-    expect(screen.queryByRole("button", { name: /continue session spring shelves/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/session removed/i);
-  });
-
-  it("does not remove a session when confirmation is canceled", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [savedSession] }));
-    vi.spyOn(window, "confirm").mockReturnValue(false);
-    const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><SessionChooser csrfToken="csrf" onSelect={vi.fn()} /></LocaleProvider>);
-
-    await user.click(await screen.findByRole("button", { name: /remove session spring shelves/i }));
-
+    await user.click(continueButton);
+    expect(onSelect).toHaveBeenCalledWith(savedSession);
+    await user.click(reviewButton);
+    expect(onReview).toHaveBeenCalledWith(savedSession);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: /continue session spring shelves/i })).toBeInTheDocument();
   });
 });

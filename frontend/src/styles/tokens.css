@@ -392,6 +392,26 @@ tbody tr:hover { background: #fafbfe; }
 .review-stat strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .session-review > .panel { margin-bottom: 19px; }
 .session-review > .recent-scans { margin-top: 19px; }
+dialog.confirm-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(calc(100% - 32px), 460px);
+  max-width: none;
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 18px 60px rgb(13 24 48 / 28%);
+}
+dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filter: blur(2px); }
+.confirm-dialog__content { padding: 24px; }
+.confirm-dialog__content h2 { margin-bottom: 9px; }
+.confirm-dialog__content > p:not(.form-alert) { margin: 0; color: var(--color-text-secondary); }
+.confirm-dialog__content .form-alert { margin-top: 16px; }
+.confirm-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 24px; }
 
 .catalog-company-picker { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; padding: 16px 19px; }
 .catalog-company-picker .form-field { width: min(100%, 500px); }
@@ -467,6 +487,8 @@ tbody tr:hover { background: #fafbfe; }
   .session-row { align-items: flex-start; flex-direction: column; gap: 12px; }
   .session-row__actions { width: 100%; justify-content: flex-start; }
   .session-row__actions .button { flex: 1 1 160px; }
+  .confirm-dialog__content { padding: 20px; }
+  .confirm-dialog__actions .button { flex: 1 1 120px; }
   .scanner-panel { padding: 18px; }
   .scanner-panel__heading { align-items: flex-start; }
   .scanner-panel__ready { display: none; }

@@ -21,13 +21,18 @@ function mockSessionReviewApi({
   details = session,
   records = [],
   items = [],
+  deleteSucceeds = false,
 }: {
   details?: typeof session;
   records?: unknown[];
   items?: unknown[];
+  deleteSucceeds?: boolean;
 } = {}) {
-  vi.mocked(fetch).mockImplementation(async (input) => {
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
     const pathname = new URL(String(input)).pathname;
+    if (pathname === "/api/v1/sessions/session-only-1" && init?.method === "DELETE") {
+      return deleteSucceeds ? new Response(null, { status: 204 }) : jsonResponse({ detail: "Delete failed" }, 500);
+    }
     if (pathname === "/api/v1/sessions/session-only-1") return jsonResponse(details);
     if (pathname === "/api/v1/sessions/session-only-1/scans") return jsonResponse({ records });
     if (pathname === "/api/v1/sessions/session-only-1/items") return jsonResponse({ items });
@@ -84,7 +89,7 @@ describe("SessionReview", () => {
       expect(this.download).toBe("friday-count.csv");
     });
 
-    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
 
     expect(await screen.findByRole("heading", { name: "Friday count" })).toBeInTheDocument();
     expect(await screen.findByRole("table", { name: /matched items and scan-time price totals/i })).toBeInTheDocument();
@@ -122,9 +127,43 @@ describe("SessionReview", () => {
     mockSessionReviewApi();
     const onBack = vi.fn();
     const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={onBack} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={onBack} onDeleted={vi.fn()} /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /back to sessions/i }));
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for confirmation in an in-page dialog before deleting a session", async () => {
+    mockSessionReviewApi();
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
+
+    await user.click(await screen.findByRole("button", { name: /delete session/i }));
+    const dialog = screen.getByRole("alertdialog", { name: /delete this session permanently/i });
+    expect(dialog).toHaveTextContent(/friday count/);
+    expect(dialog).toHaveTextContent(/all scans saved in it/);
+    expect(dialog).toHaveTextContent(/cannot be undone/);
+
+    await user.click(within(dialog).getByRole("button", { name: /keep session/i }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("deletes the session only after confirmation and returns to the chooser", async () => {
+    mockSessionReviewApi({ deleteSucceeds: true });
+    const onDeleted = vi.fn();
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={onDeleted} /></LocaleProvider>);
+
+    await user.click(await screen.findByRole("button", { name: /delete session/i }));
+    const dialog = screen.getByRole("alertdialog", { name: /delete this session permanently/i });
+    await user.click(within(dialog).getByRole("button", { name: /delete session/i }));
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    const [deleteUrl, deleteOptions] = vi.mocked(fetch).mock.calls.at(-1)!;
+    expect(new URL(String(deleteUrl)).pathname).toBe("/api/v1/sessions/session-only-1");
+    expect(deleteOptions).toEqual(expect.objectContaining({ method: "DELETE" }));
+    expect(new Headers(deleteOptions?.headers).get("X-CSRF-Token")).toBe("csrf");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });

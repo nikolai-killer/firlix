@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import type { InventorySession, ItemSummaryRecord, ScanRecord } from "../../api/types";
 import { Button } from "../../components/Button";
@@ -6,12 +6,13 @@ import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { ItemSummary } from "./ItemSummary";
 import { RecentScans } from "./RecentScans";
-import { exportSession, readSession, readSessionItems, readSessionScans } from "./sessionApi";
+import { deleteSession, exportSession, readSession, readSessionItems, readSessionScans } from "./sessionApi";
 
 interface SessionReviewProps {
   session: InventorySession;
   csrfToken: string;
   onBack: () => void;
+  onDeleted: () => void;
 }
 
 function safeFilename(name: string): string {
@@ -19,16 +20,22 @@ function safeFilename(name: string): string {
   return `${base || "inventory-session"}.csv`;
 }
 
-export function SessionReview({ session, onBack }: SessionReviewProps) {
+export function SessionReview({ session, csrfToken, onBack, onDeleted }: SessionReviewProps) {
   const { locale, t, formatDate, formatNumber } = useLocale();
   const [sessionDetails, setSessionDetails] = useState(session);
   const [records, setRecords] = useState<ScanRecord[]>([]);
   const [items, setItems] = useState<ItemSummaryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<LocalizedMessage | null>(null);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [exportError, setExportError] = useState<LocalizedMessage | null>(null);
   const [exportStatus, setExportStatus] = useState<LocalizedMessage | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogWasOpen = useRef(false);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -57,6 +64,24 @@ export function SessionReview({ session, onBack }: SessionReviewProps) {
     return () => { active = false; };
   }, [session.id]);
 
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (deleteDialogOpen) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      dialog.focus();
+    } else if (dialog.open) {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+      if (dialogWasOpen.current) deleteTriggerRef.current?.focus();
+    }
+    dialogWasOpen.current = deleteDialogOpen;
+  }, [deleteDialogOpen]);
+
   async function handleExport() {
     if (exporting) return;
     setExporting(true);
@@ -83,6 +108,23 @@ export function SessionReview({ session, onBack }: SessionReviewProps) {
     }
   }
 
+  async function handleDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteSession(session.id, csrfToken);
+      setDeleteDialogOpen(false);
+      onDeleted();
+    } catch (reason) {
+      setDeleteError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "sessions.review.deleteError")
+        : catalogMessage("sessions.review.deleteError"));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div className="session-review">
       <header className="page-heading page-heading--with-action">
@@ -94,6 +136,17 @@ export function SessionReview({ session, onBack }: SessionReviewProps) {
           <Button type="button" variant="secondary" onClick={onBack}>{t("sessions.review.back")}</Button>
           <Button type="button" onClick={() => void handleExport()} disabled={exporting}>
             {exporting ? t("sessions.review.preparing") : t("sessions.review.download")}
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            onClick={(event) => {
+              deleteTriggerRef.current = event.currentTarget;
+              setDeleteError(null);
+              setDeleteDialogOpen(true);
+            }}
+          >
+            {t("sessions.review.delete")}
           </Button>
         </div>
       </header>
@@ -113,6 +166,37 @@ export function SessionReview({ session, onBack }: SessionReviewProps) {
           <RecentScans records={records} />
         </>
       )}
+      <dialog
+        ref={dialogRef}
+        className="confirm-dialog"
+        aria-modal="true"
+        aria-labelledby="delete-session-title"
+        aria-describedby="delete-session-description"
+        tabIndex={-1}
+        onCancel={(event) => {
+          event.preventDefault();
+          if (!deleting) setDeleteDialogOpen(false);
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget && !deleting) setDeleteDialogOpen(false);
+        }}
+      >
+        <div className="confirm-dialog__content">
+          <h2 id="delete-session-title">{t("sessions.review.confirmDeleteTitle")}</h2>
+          <p id="delete-session-description">
+            {t("sessions.review.confirmDeleteDescription", { name: sessionDetails.name })}
+          </p>
+          {deleteError && <p className="form-alert" role="alert">{displayMessage(locale, deleteError)}</p>}
+          <div className="confirm-dialog__actions">
+            <Button type="button" variant="secondary" disabled={deleting} onClick={() => setDeleteDialogOpen(false)}>
+              {t("sessions.review.cancelDelete")}
+            </Button>
+            <Button type="button" variant="danger" disabled={deleting} onClick={() => void handleDelete()}>
+              {deleting ? t("sessions.review.deleting") : t("sessions.review.delete")}
+            </Button>
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 }
