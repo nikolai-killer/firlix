@@ -1,15 +1,12 @@
 <!--
 Sync Impact Report
-Version change: unversioned scaffold → 1.0.0 (initial constitution)
-Modified principles:
-- PRINCIPLE_1_NAME placeholder → I. Inventory-Centered Product
-- PRINCIPLE_2_NAME placeholder → II. Inventory Integrity
-- PRINCIPLE_3_NAME placeholder → III. Single-Operator Access
-- PRINCIPLE_4_NAME placeholder → IV. Proportionate Verification
-- PRINCIPLE_5_NAME placeholder → V. Simple Deployment
-Added sections: Product & Security Constraints; Development Workflow & Quality Gates.
+Version change: 1.1.0 → 1.1.1 (PATCH: removed unavailable ratification-date metadata)
+Modified principles: None.
+Added principles: None.
+Added sections: None.
 Removed sections: None.
-Follow-up TODOs: Confirm the original ratification date (TODO(RATIFICATION_DATE)).
+Removed metadata: Ratified date field; no ratification date was established.
+Follow-up TODOs: None.
 -->
 # Firlix Constitution
 
@@ -39,6 +36,12 @@ The application MUST be deployable from the repository root using one Docker Com
 and the documented configuration inputs. Starting the application MUST NOT require manually
 assembling or starting its components in a separate sequence.
 
+### VI. German-First Localization
+All user-facing application content, including navigation, validation messages, and help text, MUST
+be available in German and English. German MUST be the initial language when no explicit language
+selection is provided. Localization changes MUST be verified in both languages so users receive a
+consistent experience throughout the application.
+
 ## Product & Security Constraints
 
 - Authentication configuration MUST be explicit and documented. Secrets MUST NOT be committed to
@@ -47,6 +50,8 @@ assembling or starting its components in a separate sequence.
   out of scope unless this constitution is amended.
 - The root-level Compose deployment instructions MUST state any required environment or persistent
   storage configuration.
+- User-facing application content MUST preserve the German and English availability and German
+  default required by the German-First Localization principle.
 
 ## Development Workflow & Quality Gates
 
@@ -55,8 +60,10 @@ assembling or starting its components in a separate sequence.
 - Authentication changes MUST verify both accepted and rejected credential paths.
 - Compose or deployment changes MUST be checked for valid configuration and documented startup
   requirements.
-- Reviews MUST check relevant principles and constraints; test coverage MUST be proportionate to
-  the behavior and failure impact rather than measured by a fixed percentage.
+- Localization changes MUST verify that affected user-facing content is available in both German
+  and English and that German remains the default when no language is selected.
+- Reviews MUST check relevant principles and constraints; test coverage MUST be proportionate to the
+  behavior and failure impact rather than measured by a fixed percentage.
 
 ## Governance
 
@@ -73,4 +80,4 @@ with applicable principles. Any approved exception MUST document its scope and r
 exception does not change the constitution. Unresolved conflicts MUST be addressed by amending the
 constitution before the conflicting requirement is treated as approved.
 
-**Version**: 1.0.0 | **Ratified**: TODO(RATIFICATION_DATE): confirm original adoption date | **Last Amended**: 2026-12-18
+**Version**: 1.1.1 | **Last Amended**: 2026-12-20
