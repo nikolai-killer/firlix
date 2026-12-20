@@ -11,7 +11,6 @@ interface AppShellProps {
   currentView: WorkspaceView;
   onNavigate: (view: WorkspaceView) => void;
   onSignOut: () => void;
-  operatorName: string;
   activeSessionName?: string;
 }
 
@@ -20,7 +19,6 @@ export function AppShell({
   currentView,
   onNavigate,
   onSignOut,
-  operatorName,
   activeSessionName,
 }: AppShellProps) {
   const { t } = useLocale();
@@ -60,8 +58,7 @@ export function AppShell({
             <span className="topbar__label">{t("shell.activeSession.label")}</span>
             <span className="topbar__value">{activeSessionName ?? t("shell.activeSession.none")}</span>
           </div>
-          <div className="topbar__operator">
-            <span className="operator-name">{operatorName || t("shell.operator.fallback")}</span>
+          <div className="topbar__actions">
             <LanguageSwitch className="topbar__locale-switch" />
             <Button type="button" variant="quiet" className="sign-out-button" onClick={onSignOut}>{t("shell.signOut")}</Button>
           </div>

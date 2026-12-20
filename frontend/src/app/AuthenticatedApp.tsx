@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, apiRequest, setCsrfToken } from "../api/client";
-import type { InventorySession, ItemSummaryRecord, Operator, ScanRecord } from "../api/types";
+import type { InventorySession, ItemSummaryRecord, ScanRecord } from "../api/types";
 import { Button } from "../components/Button";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { useLocale } from "../i18n/LocaleContext";
@@ -21,7 +21,6 @@ import { AppShell, type WorkspaceView } from "./AppShell";
 interface AuthSessionResponse {
   authenticated: boolean;
   csrfToken?: string;
-  operator?: Operator;
 }
 
 type AuthState = "checking" | "signed-out" | "signed-in" | "failed";
@@ -41,7 +40,6 @@ export function AuthenticatedApp() {
   const { locale, t, formatNumber } = useLocale();
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [csrfToken, setToken] = useState("");
-  const [operatorName, setOperatorName] = useState("");
   const [activeSession, setActiveSession] = useState<InventorySession | null>(null);
   const [currentView, setCurrentView] = useState<WorkspaceView>("sessions");
   const [showReview, setShowReview] = useState(false);
@@ -52,10 +50,9 @@ export function AuthenticatedApp() {
   const soundKeyRef = useRef<SoundKey>(soundKey);
   soundKeyRef.current = soundKey;
 
-  const acceptAuthenticatedState = useCallback((token: string, operator?: Operator) => {
+  const acceptAuthenticatedState = useCallback((token: string) => {
     setCsrfToken(token);
     setToken(token);
-    setOperatorName(operator?.displayName ?? operator?.username ?? "");
     setAuthState("signed-in");
     setCurrentView("sessions");
     setShowReview(false);
@@ -67,7 +64,7 @@ export function AuthenticatedApp() {
       .then((result) => {
         if (!active) return;
         if (result.authenticated && result.csrfToken) {
-          acceptAuthenticatedState(result.csrfToken, result.operator);
+          acceptAuthenticatedState(result.csrfToken);
         } else {
           setCsrfToken(null);
           setToken("");
@@ -229,7 +226,6 @@ export function AuthenticatedApp() {
   return (
     <AppShell
       currentView={currentView}
-      operatorName={operatorName}
       activeSessionName={activeSession?.name}
       onNavigate={handleNavigate}
       onSignOut={() => void signOut()}
