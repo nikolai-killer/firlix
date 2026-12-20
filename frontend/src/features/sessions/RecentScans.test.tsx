@@ -23,4 +23,23 @@ describe("RecentScans", () => {
     expect(screen.getByText(/ambiguous match/i)).toBeInTheDocument();
     expect(screen.getByText(/not found/i)).toBeInTheDocument();
   });
+
+  it("groups adjacent scans of the same item but starts a new row after another item", () => {
+    const repeatedRecords: ScanRecord[] = [
+      { id: "old-atlas", ean: "0001", status: "matched", scannedAt: "2026-12-19T08:00:00Z" },
+      { id: "intervening-item", ean: "0002", status: "matched", scannedAt: "2026-12-19T10:00:00Z" },
+      { id: "newest-atlas", ean: "0001", status: "matched", scannedAt: "2026-12-19T10:02:00Z" },
+      { id: "adjacent-atlas", ean: "0001", status: "matched", scannedAt: "2026-12-19T10:01:00Z" },
+    ];
+    render(<LocaleProvider initialLocale="en"><RecentScans records={repeatedRecords} /></LocaleProvider>);
+
+    const entries = screen.getAllByRole("listitem");
+    expect(entries).toHaveLength(3);
+    expect(within(entries[0]).getByText("0001")).toBeInTheDocument();
+    expect(within(entries[0]).getByText("2 scans")).toBeInTheDocument();
+    expect(within(entries[1]).getByText("0002")).toBeInTheDocument();
+    expect(within(entries[2]).getByText("0001")).toBeInTheDocument();
+    expect(within(entries[2]).queryByText(/scans/)).not.toBeInTheDocument();
+    expect(screen.getByText("4", { selector: ".panel-count" })).toBeInTheDocument();
+  });
 });

@@ -75,8 +75,9 @@ export const catalogs = {
     "sessions.itemSummary.count.other": "Artikel",
 
     "sessions.recentScans.title": "Letzte Scans",
-    "sessions.recentScans.intro": "Neueste Scans erscheinen zuerst.",
+    "sessions.recentScans.intro": "Neueste Scans zuerst; direkt aufeinanderfolgende Scans desselben Artikels werden zusammengefasst.",
     "sessions.recentScans.empty": "Scans aus dieser Session werden hier angezeigt.",
+    "sessions.recentScans.count.other": "{count} Scans",
     "sessions.recentScans.matched": "Erfasst",
     "sessions.recentScans.matchedWithCompany": "Erfasst · {company}",
     "sessions.recentScans.notFound": "Nicht gefunden",
@@ -296,8 +297,9 @@ export const catalogs = {
     "sessions.itemSummary.count.other": "items",
 
     "sessions.recentScans.title": "Recent scans",
-    "sessions.recentScans.intro": "Newest scans appear first.",
+    "sessions.recentScans.intro": "Newest scans first; consecutive scans of the same item are grouped.",
     "sessions.recentScans.empty": "Scans from this session will appear here.",
+    "sessions.recentScans.count.other": "{count} scans",
     "sessions.recentScans.matched": "Matched",
     "sessions.recentScans.matchedWithCompany": "Matched · {company}",
     "sessions.recentScans.notFound": "Not found",

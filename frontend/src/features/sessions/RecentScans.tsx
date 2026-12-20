@@ -5,6 +5,30 @@ interface RecentScansProps {
   records: ScanRecord[];
 }
 
+interface ScanGroup {
+  record: ScanRecord;
+  count: number;
+}
+
+function groupScans(records: ScanRecord[]): ScanGroup[] {
+  const ordered = [...records].sort((left, right) => {
+    const timeDifference = new Date(right.scannedAt).valueOf() - new Date(left.scannedAt).valueOf();
+    return Number.isNaN(timeDifference) ? 0 : timeDifference;
+  });
+  const groups: ScanGroup[] = [];
+
+  for (const record of ordered) {
+    const previous = groups[groups.length - 1];
+    if (previous && previous.record.status === record.status && previous.record.ean === record.ean) {
+      previous.count += 1;
+    } else {
+      groups.push({ record, count: 1 });
+    }
+  }
+
+  return groups;
+}
+
 function scanLabel(record: ScanRecord, t: ReturnType<typeof useLocale>["t"]): string {
   if (record.status === "matched") {
     return record.itemSummary?.description ?? record.description ?? t("sessions.recentScans.catalogItem");
@@ -22,11 +46,8 @@ function scanDetail(record: ScanRecord, t: ReturnType<typeof useLocale>["t"]): s
 }
 
 export function RecentScans({ records }: RecentScansProps) {
-  const { t, formatDate } = useLocale();
-  const ordered = [...records].sort((left, right) => {
-    const timeDifference = new Date(right.scannedAt).valueOf() - new Date(left.scannedAt).valueOf();
-    return Number.isNaN(timeDifference) ? 0 : timeDifference;
-  });
+  const { t, formatDate, formatNumber } = useLocale();
+  const groups = groupScans(records);
   return (
     <section className="panel recent-scans" aria-labelledby="recent-scans-heading">
       <div className="panel-heading">
@@ -34,17 +55,22 @@ export function RecentScans({ records }: RecentScansProps) {
           <h2 id="recent-scans-heading">{t("sessions.recentScans.title")}</h2>
           <p>{t("sessions.recentScans.intro")}</p>
         </div>
-        <span className="panel-count">{ordered.length}</span>
+        <span className="panel-count">{formatNumber(records.length)}</span>
       </div>
-      {ordered.length === 0 ? (
+      {groups.length === 0 ? (
         <p className="empty-state">{t("sessions.recentScans.empty")}</p>
       ) : (
         <ol className="recent-scans__list">
-          {ordered.map((record) => (
+          {groups.map(({ record, count }) => (
             <li className={`scan-entry scan-entry--${record.status}`} key={record.id}>
               <div className="scan-entry__main">
                 <span className="scan-entry__ean number-text">{record.ean}</span>
                 <span className="scan-entry__result">{scanLabel(record, t)}</span>
+                {count > 1 && (
+                  <span className="scan-entry__count">
+                    {t("sessions.recentScans.count.other", { count: formatNumber(count) })}
+                  </span>
+                )}
                 <span className="scan-entry__detail">{scanDetail(record, t)}</span>
               </div>
               <time className="scan-entry__time" dateTime={record.scannedAt}>{formatDate(record.scannedAt, { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" })}</time>
