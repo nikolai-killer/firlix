@@ -6,12 +6,14 @@ import { ThemeToggle } from "../components/ThemeToggle";
 import { useLocale } from "../i18n/LocaleContext";
 
 export type WorkspaceView = "scan" | "sessions" | "catalog";
+export type BackendConnectionStatus = "checking" | "connected" | "disconnected";
 
 interface AppShellProps {
   children: ReactNode;
   currentView: WorkspaceView;
   onNavigate: (view: WorkspaceView) => void;
   onSignOut: () => void;
+  connectionStatus: BackendConnectionStatus;
   activeSessionName?: string;
 }
 
@@ -20,6 +22,7 @@ export function AppShell({
   currentView,
   onNavigate,
   onSignOut,
+  connectionStatus,
   activeSessionName,
 }: AppShellProps) {
   const { t } = useLocale();
@@ -49,8 +52,8 @@ export function AppShell({
           ))}
         </nav>
         <div className="app-rail__footnote">
-          <span className="app-rail__indicator" aria-hidden="true" />
-          <span>{t("shell.oneOperatorWorkspace")}</span>
+          <span className={`app-rail__indicator app-rail__indicator--${connectionStatus}`} aria-hidden="true" />
+          <span role="status" aria-live="polite">{t(`shell.connection.${connectionStatus}`)}</span>
         </div>
       </aside>
       <div className="app-main-column">

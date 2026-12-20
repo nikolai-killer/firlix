@@ -17,7 +17,7 @@ import { RecentScans } from "../features/sessions/RecentScans";
 import { SessionChooser } from "../features/sessions/SessionChooser";
 import { SessionReview } from "../features/sessions/SessionReview";
 import { readSession, readSessionItems, readSessionScans } from "../features/sessions/sessionApi";
-import { AppShell, type WorkspaceView } from "./AppShell";
+import { AppShell, type BackendConnectionStatus, type WorkspaceView } from "./AppShell";
 
 interface AuthSessionResponse {
   authenticated: boolean;
@@ -41,6 +41,7 @@ function AuthStatusFrame({ children }: { children: ReactNode }) {
 export function AuthenticatedApp() {
   const { locale, t, formatNumber } = useLocale();
   const [authState, setAuthState] = useState<AuthState>("checking");
+  const [connectionStatus, setConnectionStatus] = useState<BackendConnectionStatus>("checking");
   const [csrfToken, setToken] = useState("");
   const [activeSession, setActiveSession] = useState<InventorySession | null>(null);
   const [currentView, setCurrentView] = useState<WorkspaceView>("sessions");
@@ -55,6 +56,7 @@ export function AuthenticatedApp() {
   const acceptAuthenticatedState = useCallback((token: string) => {
     setCsrfToken(token);
     setToken(token);
+    setConnectionStatus("connected");
     setAuthState("signed-in");
     setCurrentView("sessions");
     setShowReview(false);
@@ -70,11 +72,13 @@ export function AuthenticatedApp() {
         } else {
           setCsrfToken(null);
           setToken("");
+          setConnectionStatus("disconnected");
           setAuthState("signed-out");
         }
       })
       .catch((reason: unknown) => {
         if (!active) return;
+        setConnectionStatus("disconnected");
         setAuthState("failed");
         setWorkspaceError(reason instanceof ApiError
           ? serverMessage(reason.message, reason.locale, "auth.failure.message")
@@ -82,6 +86,31 @@ export function AuthenticatedApp() {
       });
     return () => { active = false; };
   }, [acceptAuthenticatedState]);
+
+  useEffect(() => {
+    if (authState !== "signed-in") return;
+    let active = true;
+    let timeout: number | undefined;
+
+    const checkConnection = async () => {
+      try {
+        const result = await apiRequest<AuthSessionResponse>("/auth/session", {
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (active) setConnectionStatus(result.authenticated ? "connected" : "disconnected");
+      } catch {
+        if (active) setConnectionStatus("disconnected");
+      } finally {
+        if (active) timeout = window.setTimeout(checkConnection, 15_000);
+      }
+    };
+
+    timeout = window.setTimeout(checkConnection, 15_000);
+    return () => {
+      active = false;
+      if (timeout !== undefined) window.clearTimeout(timeout);
+    };
+  }, [authState]);
 
   useEffect(() => {
     if (!activeSession || authState !== "signed-in") {
@@ -242,6 +271,7 @@ export function AuthenticatedApp() {
     <AppShell
       currentView={currentView}
       activeSessionName={activeSession?.name}
+      connectionStatus={connectionStatus}
       onNavigate={handleNavigate}
       onSignOut={() => void signOut()}
     >
