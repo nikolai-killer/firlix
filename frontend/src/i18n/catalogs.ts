@@ -5,7 +5,7 @@ export const catalogs = {
     "locale.switch.en": "English",
     "theme.switchToDark": "Dunkelmodus aktivieren",
     "theme.switchToLight": "Hellmodus aktivieren",
-    "document.title": "Firlix Inventar",
+    "document.title": "Firlix",
 
     "auth.checking.status": "Anmeldestatus wird geprüft…",
     "auth.failure.title": "Firlix ist nicht verfügbar",
@@ -229,7 +229,7 @@ export const catalogs = {
     "locale.switch.en": "English",
     "theme.switchToDark": "Switch to dark mode",
     "theme.switchToLight": "Switch to light mode",
-    "document.title": "Firlix Inventory",
+    "document.title": "Firlix",
 
     "auth.checking.status": "Checking sign-in…",
     "auth.failure.title": "Firlix is unavailable",

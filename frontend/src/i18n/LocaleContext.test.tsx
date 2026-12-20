@@ -35,7 +35,7 @@ describe("LocaleProvider", () => {
     expect(screen.getByTestId("title")).toHaveTextContent("Bei Firlix anmelden");
     expect(screen.getByTestId("number")).toHaveTextContent("1.234,5");
     const germanDate = screen.getByTestId("date").textContent;
-    expect(document.title).toBe("Firlix Inventar");
+    expect(document.title).toBe("Firlix");
     expect(document.documentElement.lang).toBe("de");
     expect(getRuntimeLocale()).toBe("de");
 
@@ -45,7 +45,7 @@ describe("LocaleProvider", () => {
     expect(screen.getByTestId("title")).toHaveTextContent("Sign in to Firlix");
     expect(screen.getByTestId("number")).toHaveTextContent("1,234.5");
     expect(screen.getByTestId("date").textContent).not.toBe(germanDate);
-    expect(document.title).toBe("Firlix Inventory");
+    expect(document.title).toBe("Firlix");
     expect(document.documentElement.lang).toBe("en");
     expect(getRuntimeLocale()).toBe("en");
   });

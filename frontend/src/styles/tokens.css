@@ -218,8 +218,29 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .language-switch__option:hover { background: var(--color-surface-muted); }
 .language-switch__option input:focus-visible + span { outline: 3px solid var(--color-focus); outline-offset: 2px; }
-.button.theme-toggle { width: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; color: var(--color-text-secondary); }
-.theme-toggle svg { width: 19px; height: 19px; }
+.button.theme-toggle {
+  position: relative;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+.button.theme-toggle::before {
+  position: absolute;
+  z-index: 0;
+  inset: 2px;
+  border: 1px solid #c9d0df;
+  border-radius: 50%;
+  background: var(--color-surface);
+  content: "";
+}
+.button.theme-toggle:hover { border-color: transparent; background: transparent; }
+.button.theme-toggle:hover::before { border-color: #9ba8c0; background: var(--color-surface-muted); }
+.theme-toggle svg { position: relative; z-index: 1; width: 18px; height: 18px; }
 .mobile-nav-wrap { display: none; }
 .auth-page--status {
   grid-template-rows: auto minmax(0, 1fr);
@@ -504,6 +525,7 @@ tbody tr:hover { background: #fafbfe; }
 }
 
 :root[data-theme="dark"] body { transition: background-color var(--motion-standard), color var(--motion-standard); }
+:root[data-theme="dark"] .brand-lockup__mark img { filter: brightness(0) invert(1); }
 :root[data-theme="dark"] .app-rail,
 :root[data-theme="dark"] .topbar,
 :root[data-theme="dark"] .mobile-nav-wrap,
@@ -521,6 +543,10 @@ tbody tr:hover { background: #fafbfe; }
 :root[data-theme="dark"] .button--primary:active { background: #91a8f0; }
 :root[data-theme="dark"] .button--secondary { border-color: #55647c; }
 :root[data-theme="dark"] .button--secondary:hover { border-color: #7688a3; }
+:root[data-theme="dark"] .button.theme-toggle,
+:root[data-theme="dark"] .button.theme-toggle:hover { border-color: transparent; background: transparent; }
+:root[data-theme="dark"] .button.theme-toggle::before { border-color: #55647c; }
+:root[data-theme="dark"] .button.theme-toggle:hover::before { border-color: #7688a3; background: var(--color-surface-muted); }
 :root[data-theme="dark"] .button--danger { border-color: #725050; }
 :root[data-theme="dark"] .button--danger:hover { border-color: #90615e; }
 :root[data-theme="dark"] .form-field input,
