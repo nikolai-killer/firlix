@@ -96,4 +96,18 @@ describe("Scanner", () => {
     expect(await screen.findByText(/more than one supplier matches/i)).toBeInTheDocument();
     expect(onNotFound).not.toHaveBeenCalled();
   });
+
+  it("styles not-found feedback as an error", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({
+      record: {
+        id: "record-n", sessionId: "session-1", requestId: "r1", ean: "asdfadf",
+        scannedAt: "2026-12-19T10:00:00Z", status: "not_found",
+      },
+    }));
+    render(<LocaleProvider initialLocale="de"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} /></LocaleProvider>);
+    enterCode(screen.getByRole("textbox", { name: /barcode scannen/i }), "asdfadf");
+
+    const feedback = await screen.findByText(/EAN asdfadf wurde im Katalog nicht gefunden/i);
+    expect(feedback).toHaveClass("scan-feedback--not-found");
+  });
 });

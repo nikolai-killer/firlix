@@ -118,7 +118,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onNotFound }: ScannerP
         <span className="scanner-panel__ready" aria-hidden="true">{t("scan.ready")}</span>
       </div>
       <form className="scanner-form" onSubmit={handleSubmit}>
-        <FormField id="scan-ean" label={t("scan.label")} hint={t("scan.hint")}>
+        <FormField id="scan-ean" label={t("scan.label")}>
           <input
             autoComplete="off"
             autoFocus
@@ -135,7 +135,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onNotFound }: ScannerP
         <Button type="submit" className="scanner-form__submit">{t("scan.submit")}</Button>
       </form>
       {pending > 0 && <p className="scanner-panel__pending" role="status" aria-live="polite">{t("scan.pending")}</p>}
-      {feedback && <p className="scan-feedback" role="status" aria-live="polite">{displayMessage(locale, feedback)}</p>}
+      {feedback && <p className={`scan-feedback${feedback.kind === "catalog" && feedback.key === "scan.feedback.notFound" ? " scan-feedback--not-found" : ""}`} role="status" aria-live="polite">{displayMessage(locale, feedback)}</p>}
       {error.length > 0 && <p className="form-alert" role="alert" aria-live="assertive">{error.map((message) => displayMessage(locale, message)).join(" ")}</p>}
     </section>
   );

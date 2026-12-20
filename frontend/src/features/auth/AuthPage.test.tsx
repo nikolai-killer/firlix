@@ -16,6 +16,15 @@ describe("AuthPage", () => {
     vi.stubGlobal("fetch", vi.fn());
   });
 
+  it("shows the Firlix logo and wordmark without an inventory descriptor", () => {
+    render(<LocaleProvider initialLocale="en"><AuthPage onAuthenticated={vi.fn()} /></LocaleProvider>);
+
+    expect(screen.getByRole("img", { name: "Firlix" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Firlix" }).querySelector("img")).toHaveAttribute("src", "/Logo.png");
+    expect(screen.getByText("Firlix")).toBeInTheDocument();
+    expect(screen.queryByText("Inventory")).not.toBeInTheDocument();
+  });
+
   it("shows a useful sign-in error and retains the username after rejection", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       jsonResponse(

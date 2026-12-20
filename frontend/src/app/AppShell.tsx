@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "../components/Button";
+import { BrandLockup } from "../components/BrandLockup";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { useLocale } from "../i18n/LocaleContext";
 
@@ -33,13 +34,7 @@ export function AppShell({
     <div className="app-shell">
       <a className="skip-link" href="#main-content">{t("shell.skipToMain")}</a>
       <aside className="app-rail" aria-label={t("shell.applicationNavigation")}>
-        <div className="brand-lockup" aria-label={t("shell.brand.lockup")}>
-          <span className="brand-lockup__mark" aria-hidden="true">F</span>
-          <span className="brand-lockup__text">
-            <span className="brand-lockup__name">{t("shell.brand.name")}</span>
-            <span className="brand-lockup__descriptor">{t("shell.brand.descriptor")}</span>
-          </span>
-        </div>
+        <BrandLockup />
         <nav className="primary-nav" aria-label={t("shell.mainNavigation")}>
           {navigation.map((item) => (
             <button

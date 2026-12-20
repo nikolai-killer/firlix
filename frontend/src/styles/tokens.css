@@ -111,25 +111,25 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border-right: 1px solid var(--color-border);
   background: var(--color-surface);
 }
-.brand-lockup { display: inline-flex; align-items: center; gap: 11px; min-width: 0; }
+.brand-lockup { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .brand-lockup__mark {
-  display: grid;
-  flex: 0 0 38px;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  border: 1px solid #ccd5f6;
-  border-radius: 11px 11px 11px 3px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: 19px;
-  font-weight: 750;
-  letter-spacing: -0.07em;
+  position: relative;
+  display: block;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
 }
-.brand-lockup__text { display: grid; gap: 0; }
-.brand-lockup__name { color: var(--color-primary); font-size: 17px; font-weight: 750; letter-spacing: -0.035em; line-height: 1.15; }
-.brand-lockup__descriptor { color: var(--color-text-secondary); font-size: 12px; line-height: 1.35; }
-.brand-lockup__name { }
+.brand-lockup__mark img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 64px;
+  max-width: none;
+  height: 64px;
+  transform: translate(-50%, -50%);
+}
+.brand-lockup__name { color: var(--color-primary); font-size: 20px; font-weight: 750; letter-spacing: -0.035em; line-height: 1.15; }
 .primary-nav { display: grid; gap: 5px; margin-top: 48px; }
 .primary-nav__item {
   display: flex;
@@ -319,6 +319,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .scanner-form__submit { min-width: 110px; min-height: 52px; }
 .scanner-panel__pending, .scan-feedback { margin: 13px 0 0; color: var(--color-text-secondary); font-size: 13px; }
 .scan-feedback { color: var(--color-success-text); }
+.scan-feedback--not-found { color: var(--color-danger-text); }
 .scanner-panel .form-alert { margin-top: 12px; }
 .session-totals { padding: 18px 20px; }
 .session-totals h2 { margin-bottom: 13px; }
@@ -421,8 +422,7 @@ tbody tr:hover { background: #fafbfe; }
 @media (max-width: 620px) {
   h1 { font-size: 1.65rem; }
   .app-rail { min-height: 61px; padding: 11px 16px; }
-  .brand-lockup__mark { width: 34px; height: 34px; flex-basis: 34px; }
-  .brand-lockup__descriptor, .primary-nav { display: none; }
+  .primary-nav { display: none; }
   .mobile-nav-wrap { display: block; padding: 8px 13px 0; border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
   .mobile-nav { display: flex; gap: 5px; overflow: visible; }
   .mobile-nav__item { flex: 1 0 auto; min-height: 42px; padding: 8px 11px; border: 1px solid transparent; border-bottom: 2px solid transparent; border-radius: 7px 7px 0 0; background: transparent; color: var(--color-text-secondary); cursor: pointer; font-size: 14px; font-weight: 620; }

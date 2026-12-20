@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, apiRequest, setCsrfToken } from "../../api/client";
+import { BrandLockup } from "../../components/BrandLockup";
 import { Button } from "../../components/Button";
 import { LanguageSwitch } from "../../components/LanguageSwitch";
 import { FormField } from "../../components/FormField";
@@ -54,10 +55,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
         <LanguageSwitch className="auth-page__locale-switch" />
       </div>
       <section className="auth-panel" aria-labelledby="signin-title">
-        <div className="brand-lockup" aria-label={t("shell.brand.lockup")}>
-          <span className="brand-lockup__mark" aria-hidden="true">F</span>
-          <span className="brand-lockup__name">{t("shell.brand.name")}</span>
-        </div>
+        <BrandLockup />
         <h1 id="signin-title">{t("auth.signIn.title")}</h1>
         <p className="auth-panel__intro">{t("auth.signIn.intro")}</p>
         <form className="stack-form" onSubmit={signIn}>
