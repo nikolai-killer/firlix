@@ -68,7 +68,7 @@ export function saveCompany(
   }, csrfToken);
 }
 
-export function deactivateCompany(companyId: string, csrfToken: string): Promise<void> {
+export function deleteCompany(companyId: string, csrfToken: string): Promise<void> {
   return apiRequest<void>(`/companies/${encodeURIComponent(companyId)}`, { method: "DELETE" }, csrfToken);
 }
 

@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_authenticated_operator, require_csrf
@@ -15,7 +15,7 @@ from app.schemas.catalog import (
 from app.services.catalog import (
     create_catalog_item,
     create_company,
-    deactivate_company,
+    permanently_delete_company,
     list_companies,
     list_company_items,
     update_company,
@@ -48,13 +48,17 @@ def patch_company(
     return update_company(db, company_id, payload)
 
 
-@router.delete("/companies/{company_id}", response_model=CompanyResponse)
+@router.delete(
+    "/companies/{company_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
 def delete_company(
     company_id: uuid.UUID,
     db: Session = Depends(get_db),
     _csrf: None = Depends(require_csrf),
-):
-    return deactivate_company(db, company_id)
+) -> Response:
+    permanently_delete_company(db, company_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/companies/{company_id}/items", response_model=list[CatalogItemResponse])

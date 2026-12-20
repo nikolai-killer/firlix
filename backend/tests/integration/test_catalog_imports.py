@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.exc import OperationalError
 
 from app.core.auth import require_authenticated_operator, require_csrf
@@ -153,7 +153,7 @@ def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, brows
     assert patch_item.json()["nettoPrice"] == "0.00"
 
 
-def test_deactivation_hides_records_but_retains_historical_scan_snapshots(
+def test_company_delete_removes_catalog_records_and_linked_scan_history(
     catalog_api, browser_headers, db_session
 ):
     api = catalog_api
@@ -174,6 +174,10 @@ def test_deactivation_hides_records_but_retains_historical_scan_snapshots(
         status="matched",
         unit_price=Decimal("7.60"),
     )
+    unmatched_scan = make_scan(db_session, inventory_session, status="not_found")
+    item_id = item.id
+    scan_id = scan.id
+    unmatched_scan_id = unmatched_scan.id
     db_session.commit()
 
     deleted_item = api.delete(
@@ -193,19 +197,16 @@ def test_deactivation_hides_records_but_retains_historical_scan_snapshots(
     deleted_company = api.delete(
         f"/api/v1/companies/{company.id}", headers=_mutation_headers(browser_headers)
     )
-    assert deleted_company.status_code in (200, 204)
-    assert api.get("/api/v1/companies", headers=browser_headers).json()[0]["isActive"] is False
+    assert deleted_company.status_code == 204
+    assert api.get("/api/v1/companies", headers=browser_headers).json() == []
+    assert api.get(
+        f"/api/v1/companies/{company.id}/items?include_inactive=true",
+        headers=browser_headers,
+    ).status_code == 404
     db_session.expire_all()
-    saved_scan = db_session.get(ScanRecord, scan.id)
-    saved_item = db_session.get(CatalogItem, item.id)
-    assert saved_scan is not None
-    assert saved_scan.catalog_item_id == item.id
-    assert saved_scan.company_name_at_scan == "History supplier"
-    assert saved_scan.description_at_scan == "Historical item"
-    assert saved_scan.ean_at_scan == "0000000042"
-    assert saved_scan.netto_price_at_scan == Decimal("8.00")
-    assert saved_scan.unit_price_at_scan == Decimal("7.60")
-    assert saved_item is not None and saved_item.is_active is False
+    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == scan_id)) is None
+    assert db_session.scalar(select(CatalogItem.id).where(CatalogItem.id == item_id)) is None
+    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == unmatched_scan_id)) == unmatched_scan_id
 
 
 def test_import_preview_reports_each_line_and_does_not_write_catalog(

@@ -1,13 +1,13 @@
 from decimal import Decimal
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.localization import translate
-from app.models import CatalogItem, Company
+from app.models import CatalogItem, Company, ScanRecord
 from app.schemas.catalog import CatalogItemCreate, CatalogItemPatch, CompanyCreate, CompanyPatch
 
 
@@ -149,17 +149,22 @@ def update_company(db: Session, company_id: uuid.UUID, payload: CompanyPatch) ->
     return _company_payload(db, company)
 
 
-def deactivate_company(db: Session, company_id: uuid.UUID) -> dict:
+def permanently_delete_company(db: Session, company_id: uuid.UUID) -> None:
     company = get_company(db, company_id)
-    company.is_active = False
     try:
-        db.flush()
+        db.execute(
+            delete(ScanRecord).where(
+                ScanRecord.catalog_item_id.in_(
+                    select(CatalogItem.id).where(CatalogItem.company_id == company_id)
+                )
+            )
+        )
+        db.execute(delete(CatalogItem).where(CatalogItem.company_id == company_id))
+        db.delete(company)
         db.commit()
-        db.refresh(company)
     except SQLAlchemyError:
         db.rollback()
         raise
-    return _company_payload(db, company)
 
 
 def _assert_item_unique(

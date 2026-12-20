@@ -57,28 +57,30 @@ describe("CatalogPage", () => {
     expect(await screen.findByText(/item removed from future scans/i)).toBeInTheDocument();
   });
 
-  it("confirms before removing a company from future scans", async () => {
+  it("confirms before permanently deleting a company", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
-      .mockResolvedValueOnce(jsonResponse({ ...companies[0], isActive: false }));
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(jsonResponse({ items: [] }));
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
-    await user.click(await screen.findByRole("button", { name: /remove north star books from future scans/i }));
+    await user.click(await screen.findByRole("button", { name: /permanently delete north star books/i }));
 
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/remove north star books from future scans/i));
-    expect(fetch).toHaveBeenLastCalledWith(
-      expect.stringMatching(/\/companies\/company-a$/),
-      expect.objectContaining({ method: "DELETE" }),
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/permanently delete north star books.*catalog items.*historical scans/i));
+    const deleteCall = vi.mocked(fetch).mock.calls.find(([url, init]) =>
+      String(url).endsWith("/companies/company-a") && init?.method === "DELETE",
     );
-    expect(new Headers(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf");
-    expect(await screen.findByRole("status")).toHaveTextContent(/company removed from future scans/i);
-    expect(screen.queryByRole("button", { name: /remove north star books/i })).not.toBeInTheDocument();
+    expect(deleteCall).toBeDefined();
+    expect(new Headers(deleteCall?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf");
+    expect(await screen.findByText(/company.*catalog items.*historical scans.*permanently deleted/i)).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /company/i })).toHaveValue("company-b");
+    expect(screen.queryByRole("button", { name: /permanently delete north star books/i })).not.toBeInTheDocument();
   });
 
-  it("does not remove a company when confirmation is canceled", async () => {
+  it("does not delete a company when confirmation is canceled", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }));
@@ -86,10 +88,10 @@ describe("CatalogPage", () => {
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
-    await user.click(await screen.findByRole("button", { name: /remove north star books from future scans/i }));
+    await user.click(await screen.findByRole("button", { name: /permanently delete north star books/i }));
 
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("button", { name: /remove north star books/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /permanently delete north star books/i })).toBeInTheDocument();
   });
 
   it("provides a way to create a company with validated terms", async () => {

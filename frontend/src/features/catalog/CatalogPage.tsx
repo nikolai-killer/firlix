@@ -6,7 +6,7 @@ import { FormField } from "../../components/FormField";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { CompanyForm } from "./CompanyForm";
-import { deactivateCompany, listCompanies, listCompanyItems } from "./catalogApi";
+import { deleteCompany, listCompanies, listCompanyItems } from "./catalogApi";
 import { ImportPanel } from "./ImportPanel";
 import { ItemTable } from "./ItemTable";
 
@@ -82,21 +82,26 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         : catalogMessage("catalog.error.loadItems")));
   }, [selectedCompanyId]);
 
-  async function removeCompany() {
+  async function deleteSelectedCompany() {
     const company = selectedCompany;
-    if (!company || !company.isActive || removingCompany) return;
-    if (!window.confirm(t("catalog.companySelect.confirmRemove", { name: company.name }))) return;
+    if (!company || removingCompany) return;
+    if (!window.confirm(t("catalog.companySelect.confirmDelete", { name: company.name }))) return;
 
+    const nextCompany = companies.find((item) => item.id !== company.id && item.isActive)
+      ?? companies.find((item) => item.id !== company.id)
+      ?? null;
     setRemovingCompany(true);
     setError(null);
+    setStatus(null);
     try {
-      await deactivateCompany(company.id, csrfToken);
-      setCompanies((current) => current.map((item) => item.id === company.id ? { ...item, isActive: false } : item));
-      setStatus(catalogMessage("catalog.status.companyRemoved"));
+      await deleteCompany(company.id, csrfToken);
+      setCompanies((current) => current.filter((item) => item.id !== company.id));
+      setSelectedCompanyId((current) => current === company.id ? nextCompany?.id ?? null : current);
+      setStatus(catalogMessage("catalog.status.companyDeleted"));
     } catch (reason) {
       setError(reason instanceof ApiError
-        ? serverMessage(reason.message, reason.locale, "catalog.error.removeCompany")
-        : catalogMessage("catalog.error.removeCompany"));
+        ? serverMessage(reason.message, reason.locale, "catalog.error.deleteCompany")
+        : catalogMessage("catalog.error.deleteCompany"));
     } finally {
       setRemovingCompany(false);
     }
@@ -146,9 +151,9 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             ))}
           </select>
         </FormField>
-        {selectedCompany?.isActive && (
-          <Button type="button" variant="danger" disabled={removingCompany} onClick={() => void removeCompany()}>
-            {t("catalog.companySelect.remove", { name: selectedCompany.name })}
+        {selectedCompany && (
+          <Button type="button" variant="danger" disabled={removingCompany} onClick={() => void deleteSelectedCompany()}>
+            {t("catalog.companySelect.delete", { name: selectedCompany.name })}
           </Button>
         )}
       </div>
