@@ -218,6 +218,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .language-switch__option:hover { background: var(--color-surface-muted); }
 .language-switch__option input:focus-visible + span { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.button.theme-toggle { width: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; color: var(--color-text-secondary); }
+.theme-toggle svg { width: 19px; height: 19px; }
 .mobile-nav-wrap { display: none; }
 .auth-page--status {
   grid-template-rows: auto minmax(0, 1fr);
@@ -227,7 +229,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .auth-page__topbar {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 9px;
   width: min(100%, 440px);
 }
 .auth-page__locale-switch { justify-self: end; }
@@ -475,4 +479,65 @@ tbody tr:hover { background: #fafbfe; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-primary: #a9bbff;
+  --color-primary-hover: #c1ceff;
+  --color-on-primary: #15203e;
+  --color-primary-soft: #283657;
+  --color-page: #131a27;
+  --color-surface: #1c2635;
+  --color-surface-muted: #232f40;
+  --color-text: #eef2f8;
+  --color-text-secondary: #c6cfdd;
+  --color-text-muted: #a9b4c6;
+  --color-border: #3a4658;
+  --color-focus: #a9bbff;
+  --color-success-text: #aae2b7;
+  --color-success-bg: #263d30;
+  --color-warning-text: #ffdd91;
+  --color-warning-bg: #40371f;
+  --color-danger-text: #ffb3ac;
+  --color-danger-bg: #482c2b;
+  --shadow-panel: 0 1px 3px rgb(0 0 0 / 20%);
+}
+
+:root[data-theme="dark"] body { transition: background-color var(--motion-standard), color var(--motion-standard); }
+:root[data-theme="dark"] .app-rail,
+:root[data-theme="dark"] .topbar,
+:root[data-theme="dark"] .mobile-nav-wrap,
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .scanner-panel,
+:root[data-theme="dark"] .sound-setting,
+:root[data-theme="dark"] .review-stat,
+:root[data-theme="dark"] .auth-panel {
+  transition: background-color var(--motion-standard), border-color var(--motion-standard), color var(--motion-standard);
+}
+:root[data-theme="dark"] .topbar { background: rgb(28 38 53 / 96%); }
+:root[data-theme="dark"] .primary-nav__item.is-active,
+:root[data-theme="dark"] .mobile-nav__item.is-active { border-color: #485987; }
+:root[data-theme="dark"] .app-rail__indicator { background: #7bcc90; }
+:root[data-theme="dark"] .button--primary:active { background: #91a8f0; }
+:root[data-theme="dark"] .button--secondary { border-color: #55647c; }
+:root[data-theme="dark"] .button--secondary:hover { border-color: #7688a3; }
+:root[data-theme="dark"] .button--danger { border-color: #725050; }
+:root[data-theme="dark"] .button--danger:hover { border-color: #90615e; }
+:root[data-theme="dark"] .form-field input,
+:root[data-theme="dark"] .form-field select,
+:root[data-theme="dark"] .form-field textarea,
+:root[data-theme="dark"] .item-edit-form input { border-color: #4b5970; }
+:root[data-theme="dark"] .form-field input::placeholder { color: #a9b4c6; }
+:root[data-theme="dark"] .form-field input:hover,
+:root[data-theme="dark"] .form-field select:hover,
+:root[data-theme="dark"] .form-field textarea:hover { border-color: #71819a; }
+:root[data-theme="dark"] .form-field input:disabled,
+:root[data-theme="dark"] .form-field select:disabled { background: #293548; }
+:root[data-theme="dark"] .form-alert { border-color: #754746; color: #ffd0cb; }
+:root[data-theme="dark"] .inline-success,
+:root[data-theme="dark"] .scanner-panel__ready { border-color: #456c51; }
+:root[data-theme="dark"] .empty-state { border-color: #516078; }
+:root[data-theme="dark"] .scanner-panel { border-color: #45577e; }
+:root[data-theme="dark"] .scanner-panel__ready::before { background: #7bcc90; }
+:root[data-theme="dark"] tbody tr:hover { background: #263346; }
 

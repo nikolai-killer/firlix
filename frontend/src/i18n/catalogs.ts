@@ -3,6 +3,8 @@ export const catalogs = {
     "locale.switch.groupLabel": "Sprache",
     "locale.switch.de": "Deutsch",
     "locale.switch.en": "English",
+    "theme.switchToDark": "Dunkelmodus aktivieren",
+    "theme.switchToLight": "Hellmodus aktivieren",
     "document.title": "Firlix Inventar",
 
     "auth.checking.status": "Anmeldestatus wird geprüft…",
@@ -225,6 +227,8 @@ export const catalogs = {
     "locale.switch.groupLabel": "Language",
     "locale.switch.de": "Deutsch",
     "locale.switch.en": "English",
+    "theme.switchToDark": "Switch to dark mode",
+    "theme.switchToLight": "Switch to light mode",
     "document.title": "Firlix Inventory",
 
     "auth.checking.status": "Checking sign-in…",

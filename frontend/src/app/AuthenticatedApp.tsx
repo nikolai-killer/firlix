@@ -3,6 +3,7 @@ import { ApiError, apiRequest, setCsrfToken } from "../api/client";
 import type { InventorySession, ItemSummaryRecord, ScanRecord } from "../api/types";
 import { Button } from "../components/Button";
 import { LanguageSwitch } from "../components/LanguageSwitch";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { useLocale } from "../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../i18n/messageState";
 import { AuthPage } from "../features/auth/AuthPage";
@@ -30,6 +31,7 @@ function AuthStatusFrame({ children }: { children: ReactNode }) {
     <main className="auth-page auth-page--status" id="main-content" tabIndex={-1}>
       <div className="auth-page__topbar">
         <LanguageSwitch className="auth-page__locale-switch" />
+        <ThemeToggle />
       </div>
       {children}
     </main>

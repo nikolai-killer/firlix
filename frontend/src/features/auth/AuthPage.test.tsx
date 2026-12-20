@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n/LocaleContext";
+import { ThemeProvider } from "../../theme/ThemeContext";
 import { AuthPage } from "./AuthPage";
 
 function jsonResponse(body: unknown, status = 200) {
@@ -17,7 +18,7 @@ describe("AuthPage", () => {
   });
 
   it("shows the Firlix logo and wordmark without an inventory descriptor", () => {
-    render(<LocaleProvider initialLocale="en"><AuthPage onAuthenticated={vi.fn()} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><ThemeProvider><AuthPage onAuthenticated={vi.fn()} /></ThemeProvider></LocaleProvider>);
 
     expect(screen.getByRole("img", { name: "Firlix" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Firlix" }).querySelector("img")).toHaveAttribute("src", "/Logo.png");
@@ -33,7 +34,7 @@ describe("AuthPage", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><AuthPage onAuthenticated={vi.fn()} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><ThemeProvider><AuthPage onAuthenticated={vi.fn()} /></ThemeProvider></LocaleProvider>);
 
     await user.type(screen.getByRole("textbox", { name: /username/i }), "shop-operator");
     await user.type(screen.getByLabelText(/password/i), "wrong-pass");
@@ -55,7 +56,7 @@ describe("AuthPage", () => {
     );
     const onAuthenticated = vi.fn();
     const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><AuthPage onAuthenticated={onAuthenticated} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><ThemeProvider><AuthPage onAuthenticated={onAuthenticated} /></ThemeProvider></LocaleProvider>);
 
     await user.type(screen.getByRole("textbox", { name: /username/i }), "operator");
     await user.type(screen.getByLabelText(/password/i), "secret");
@@ -78,7 +79,7 @@ describe("AuthPage", () => {
     );
     const onAuthenticated = vi.fn();
     const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><AuthPage onAuthenticated={onAuthenticated} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><ThemeProvider><AuthPage onAuthenticated={onAuthenticated} /></ThemeProvider></LocaleProvider>);
 
     await user.type(screen.getByRole("textbox", { name: /username/i }), "operator");
     await user.type(screen.getByLabelText(/password/i), "secret");

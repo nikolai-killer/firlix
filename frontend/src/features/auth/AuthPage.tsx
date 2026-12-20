@@ -3,6 +3,7 @@ import { ApiError, apiRequest, setCsrfToken } from "../../api/client";
 import { BrandLockup } from "../../components/BrandLockup";
 import { Button } from "../../components/Button";
 import { LanguageSwitch } from "../../components/LanguageSwitch";
+import { ThemeToggle } from "../../components/ThemeToggle";
 import { FormField } from "../../components/FormField";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
@@ -53,6 +54,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
     <main className="auth-page auth-page--status" id="main-content" tabIndex={-1}>
       <div className="auth-page__topbar">
         <LanguageSwitch className="auth-page__locale-switch" />
+        <ThemeToggle />
       </div>
       <section className="auth-panel" aria-labelledby="signin-title">
         <BrandLockup />

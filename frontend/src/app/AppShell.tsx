@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "../components/Button";
 import { BrandLockup } from "../components/BrandLockup";
 import { LanguageSwitch } from "../components/LanguageSwitch";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { useLocale } from "../i18n/LocaleContext";
 
 export type WorkspaceView = "scan" | "sessions" | "catalog";
@@ -60,6 +61,7 @@ export function AppShell({
           </div>
           <div className="topbar__actions">
             <LanguageSwitch className="topbar__locale-switch" />
+            <ThemeToggle />
             <Button type="button" variant="quiet" className="sign-out-button" onClick={onSignOut}>{t("shell.signOut")}</Button>
           </div>
         </header>
