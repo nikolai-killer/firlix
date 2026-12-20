@@ -46,7 +46,13 @@ describe("CatalogPage", () => {
     );
 
     await user.selectOptions(companySelect, "company-a");
-    const deactivate = await screen.findByRole("button", { name: /remove small atlas/i });
+    const itemRow = await screen.findByRole("row", { name: /small atlas/i });
+    const editButton = within(itemRow).getByRole("button", { name: "Edit Small atlas" });
+    expect(editButton.querySelector("svg")).toBeInTheDocument();
+    expect(editButton.textContent).toBe("");
+    const deactivate = within(itemRow).getByRole("button", { name: "Remove Small atlas" });
+    expect(deactivate.querySelector("svg")).toBeInTheDocument();
+    expect(deactivate.textContent).toBe("");
     await user.click(deactivate);
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/items\/item-a$/),

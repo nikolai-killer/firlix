@@ -146,12 +146,35 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onStatus }: I
                       <td data-label={t("catalog.itemTable.column.netto")} className="number-text">{item.nettoPrice} €</td>
                       <td data-label={t("catalog.itemTable.column.state")}>{item.isActive ? t("catalog.itemTable.state.active") : t("catalog.itemTable.state.inactive")}</td>
                       <td data-label={t("catalog.itemTable.column.actions")} className="table-actions">
-                        <Button type="button" variant="quiet" onClick={() => { setEditingId(item.id); setEditValues(itemValues(item)); }}>
-                          {t("catalog.itemTable.edit", { description: item.description })}
+                        <Button
+                          type="button"
+                          variant="quiet"
+                          className="icon-button"
+                          aria-label={t("catalog.itemTable.edit", { description: item.description })}
+                          title={t("catalog.itemTable.edit", { description: item.description })}
+                          onClick={() => { setEditingId(item.id); setEditValues(itemValues(item)); }}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                          </svg>
                         </Button>
                         {item.isActive && (
-                          <Button type="button" variant="danger" onClick={() => void handleDeactivate(item)} disabled={saving}>
-                            {t("catalog.itemTable.remove", { description: item.description })}
+                          <Button
+                            type="button"
+                            variant="danger"
+                            className="icon-button"
+                            aria-label={t("catalog.itemTable.remove", { description: item.description })}
+                            title={t("catalog.itemTable.remove", { description: item.description })}
+                            onClick={() => void handleDeactivate(item)}
+                            disabled={saving}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                              <path d="M3 6h18" />
+                              <path d="M8 6V4h8v2" />
+                              <path d="m19 6-1 14H6L5 6" />
+                              <path d="M10 11v5M14 11v5" />
+                            </svg>
                           </Button>
                         )}
                       </td>
