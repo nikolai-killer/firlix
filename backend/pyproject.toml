@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "firlix-api"
+version = "0.1.0"
+description = "FastAPI service for Firlix inventory session scanning"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "alembic==1.15.2",
+    "fastapi==0.115.12",
+    "psycopg[binary]==3.2.6",
+    "pydantic-settings==2.8.1",
+    "pwdlib[argon2]==0.2.1",
+    "python-multipart==0.0.20",
+    "sqlalchemy==2.0.40",
+    "uvicorn[standard]==0.34.2",
+]
+
+[project.optional-dependencies]
+test = [
+    "httpx==0.28.1",
+    "pytest==8.3.5",
+]
+e2e = [
+    "playwright==1.51.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

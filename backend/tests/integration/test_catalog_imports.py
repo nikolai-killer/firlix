@@ -1,0 +1,396 @@
+from datetime import datetime
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import event
+from sqlalchemy.exc import OperationalError
+
+from app.core.auth import require_authenticated_operator, require_csrf
+from app.models import CatalogItem, ScanRecord
+from tests.factories import make_catalog_item, make_company, make_inventory_session, make_scan
+
+
+@pytest.fixture
+def catalog_api(client):
+    from app.api.v1.company_routes import router as company_router
+    from app.api.v1.import_routes import router as import_router
+    from app.api.v1.item_routes import router as item_router
+
+    for router in (company_router, item_router, import_router):
+        for route in router.routes:
+            path = f"/api/v1{route.path}"
+            if not any(getattr(existing, "path", None) == path for existing in client.app.routes):
+                client.app.include_router(router, prefix="/api/v1")
+                break
+
+    client.app.dependency_overrides[require_authenticated_operator] = lambda: "operator"
+    client.app.dependency_overrides[require_csrf] = lambda: None
+    return client
+
+
+def _mutation_headers(browser_headers):
+    return {**browser_headers, "X-CSRF-Token": "test-csrf-token"}
+
+
+def _create_company(api, browser_headers, *, name="Supplier", discount="0", priority="1"):
+    return api.post(
+        "/api/v1/companies",
+        json={"name": name, "discountPercent": discount, "priority": priority},
+        headers=_mutation_headers(browser_headers),
+    )
+
+
+def test_company_and_item_crud_validates_terms_and_preserves_strings(
+    catalog_api, browser_headers
+):
+    api = catalog_api
+    invalid_company = _create_company(api, browser_headers, name="  ")
+    invalid_discount = _create_company(api, browser_headers, discount="100.01")
+    nonfinite_priority = _create_company(api, browser_headers, priority="NaN")
+
+    assert invalid_company.status_code == 422
+    assert invalid_discount.status_code == 422
+    assert nonfinite_priority.status_code == 422
+
+    created_company = _create_company(
+        api, browser_headers, name="  ACME  ", discount="12.5", priority="0.25"
+    )
+    assert created_company.status_code == 201
+    company = created_company.json()
+    assert company["name"] == "ACME"
+    assert company["discountPercent"] == "12.50"
+    assert company["priority"] == "0.2500"
+    assert company["isActive"] is True
+    assert datetime.fromisoformat(company["createdAt"]).tzinfo is not None
+    assert datetime.fromisoformat(company["updatedAt"]).tzinfo is not None
+
+    created_item = api.post(
+        f"/api/v1/companies/{company['id']}/items",
+        json={
+            "articleNumber": "0000123",
+            "description": "Part",
+            "ean": "0000000043210",
+            "nettoPrice": "12.30",
+        },
+        headers=_mutation_headers(browser_headers),
+    )
+    assert created_item.status_code == 201
+    item = created_item.json()
+    assert item["articleNumber"] == "0000123"
+    assert item["ean"] == "0000000043210"
+    assert item["nettoPrice"] == "12.30"
+    assert datetime.fromisoformat(item["createdAt"]).tzinfo is not None
+    assert datetime.fromisoformat(item["updatedAt"]).tzinfo is not None
+
+    for field, value in (
+        ("articleNumber", "  "),
+        ("description", ""),
+        ("ean", "  "),
+        ("nettoPrice", "-0.01"),
+    ):
+        bad_item = api.post(
+            f"/api/v1/companies/{company['id']}/items",
+            json={
+                "articleNumber": "A-2",
+                "description": "A part",
+                "ean": "0000000043211",
+                "nettoPrice": "1.00",
+                field: value,
+            },
+            headers=_mutation_headers(browser_headers),
+        )
+        assert bad_item.status_code == 422
+
+    listed_companies = api.get("/api/v1/companies", headers=browser_headers)
+    listed_items = api.get(
+        f"/api/v1/companies/{company['id']}/items", headers=browser_headers
+    )
+    assert listed_companies.status_code == 200
+    assert listed_companies.json()[0]["itemCount"] == 1
+    assert [row["id"] for row in listed_items.json()] == [item["id"]]
+
+
+def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, browser_headers):
+    api = catalog_api
+    first = _create_company(api, browser_headers, name="First").json()
+    second = _create_company(api, browser_headers, name="Second").json()
+
+    def add_item(company_id, article, ean):
+        return api.post(
+            f"/api/v1/companies/{company_id}/items",
+            json={
+                "articleNumber": article,
+                "description": article,
+                "ean": ean,
+                "nettoPrice": "1.00",
+            },
+            headers=_mutation_headers(browser_headers),
+        )
+
+    original = add_item(first["id"], "0001", "00001")
+    assert original.status_code == 201
+    assert add_item(first["id"], "0001", "00002").status_code == 409
+    assert add_item(first["id"], "0002", "00001").status_code == 409
+    # EAN uniqueness is scoped to a company, not global.
+    assert add_item(second["id"], "0001", "00001").status_code == 201
+
+    patch_company = api.patch(
+        f"/api/v1/companies/{first['id']}",
+        json={"discountPercent": "100", "priority": "0.5"},
+        headers=_mutation_headers(browser_headers),
+    )
+    assert patch_company.status_code == 200
+    assert patch_company.json()["discountPercent"] == "100.00"
+    assert patch_company.json()["priority"] == "0.5000"
+
+    patch_item = api.patch(
+        f"/api/v1/items/{original.json()['id']}",
+        json={"description": "Updated", "nettoPrice": "0"},
+        headers=_mutation_headers(browser_headers),
+    )
+    assert patch_item.status_code == 200
+    assert patch_item.json()["description"] == "Updated"
+    assert patch_item.json()["nettoPrice"] == "0.00"
+
+
+def test_deactivation_hides_records_but_retains_historical_scan_snapshots(
+    catalog_api, browser_headers, db_session
+):
+    api = catalog_api
+    company = make_company(db_session, name="History supplier", discount_percent=Decimal("5"))
+    item = make_catalog_item(
+        db_session,
+        company,
+        article_number="0007",
+        description="Historical item",
+        ean="0000000042",
+        netto_price=Decimal("8.00"),
+    )
+    inventory_session = make_inventory_session(db_session)
+    scan = make_scan(
+        db_session,
+        inventory_session,
+        item=item,
+        status="matched",
+        unit_price=Decimal("7.60"),
+    )
+    db_session.commit()
+
+    deleted_item = api.delete(
+        f"/api/v1/items/{item.id}", headers=_mutation_headers(browser_headers)
+    )
+    assert deleted_item.status_code in (200, 204)
+    assert api.get(
+        f"/api/v1/companies/{company.id}/items", headers=browser_headers
+    ).json() == []
+    management_items = api.get(
+        f"/api/v1/companies/{company.id}/items?include_inactive=true",
+        headers=browser_headers,
+    )
+    assert management_items.status_code == 200
+    assert management_items.json()[0]["isActive"] is False
+
+    deleted_company = api.delete(
+        f"/api/v1/companies/{company.id}", headers=_mutation_headers(browser_headers)
+    )
+    assert deleted_company.status_code in (200, 204)
+    assert api.get("/api/v1/companies", headers=browser_headers).json()[0]["isActive"] is False
+    db_session.expire_all()
+    saved_scan = db_session.get(ScanRecord, scan.id)
+    saved_item = db_session.get(CatalogItem, item.id)
+    assert saved_scan is not None
+    assert saved_scan.catalog_item_id == item.id
+    assert saved_scan.company_name_at_scan == "History supplier"
+    assert saved_scan.description_at_scan == "Historical item"
+    assert saved_scan.ean_at_scan == "0000000042"
+    assert saved_scan.netto_price_at_scan == Decimal("8.00")
+    assert saved_scan.unit_price_at_scan == Decimal("7.60")
+    assert saved_item is not None and saved_item.is_active is False
+
+
+def test_import_preview_reports_each_line_and_does_not_write_catalog(
+    catalog_api, browser_headers, db_session
+):
+    api = catalog_api
+    company = _create_company(api, browser_headers).json()
+    csv_data = (
+        "Artikelnummer;Artikelbezeichnung;EAN;Netto\n"
+        "0001;First item;00000001;1.25\n"
+        "0002;Missing price;00000002;bad\n"
+    )
+
+    preview = api.post(
+        f"/api/v1/companies/{company['id']}/imports/preview",
+        files={"file": ("items.csv", csv_data.encode("utf-8"), "text/csv")},
+        headers=browser_headers,
+    )
+
+    assert preview.status_code == 200
+    body = preview.json()
+    assert body["acceptedCount"] == 1
+    assert body["rejectedCount"] == 1
+    assert [row["lineNumber"] for row in body["rows"]] == [2, 3]
+    assert body["rows"][0]["accepted"] is True
+    assert body["rows"][0]["values"] == {
+        "articleNumber": "0001",
+        "description": "First item",
+        "ean": "00000001",
+        "nettoPrice": "1.25",
+    }
+    assert body["rows"][0]["reason"] is None
+    assert body["rows"][1]["accepted"] is False
+    assert body["rows"][1]["reason"]
+    db_session.expire_all()
+    assert db_session.query(CatalogItem).count() == 0
+
+
+def test_import_commit_upserts_revalidates_conflicts_and_commits_valid_rows(
+    catalog_api, browser_headers, db_session
+):
+    api = catalog_api
+    company = make_company(db_session, name="Import supplier")
+    existing = make_catalog_item(
+        db_session,
+        company,
+        article_number="0001",
+        description="Old version",
+        ean="00000001",
+        netto_price=Decimal("2.00"),
+    )
+    make_catalog_item(
+        db_session,
+        company,
+        article_number="0009",
+        description="Reserved EAN",
+        ean="00000009",
+        netto_price=Decimal("9.00"),
+    )
+    db_session.commit()
+
+    payload = {
+        "rows": [
+            {
+                "lineNumber": 2,
+                "articleNumber": "0001",
+                "description": "Updated version",
+                "ean": "00000001",
+                "nettoPrice": "3.25",
+            },
+            {
+                "lineNumber": 3,
+                "articleNumber": "0002",
+                "description": "Valid insert",
+                "ean": "00000002",
+                "nettoPrice": "0.50",
+            },
+            {
+                "lineNumber": 4,
+                "articleNumber": "0003",
+                "description": "Existing EAN conflict",
+                "ean": "00000009",
+                "nettoPrice": "4.00",
+            },
+            {
+                "lineNumber": 5,
+                "articleNumber": "0004",
+                "description": "Batch EAN first",
+                "ean": "00000004",
+                "nettoPrice": "4.00",
+            },
+            {
+                "lineNumber": 6,
+                "articleNumber": "0005",
+                "description": "Batch EAN conflict",
+                "ean": "00000004",
+                "nettoPrice": "5.00",
+            },
+        ]
+    }
+
+    committed = api.post(
+        f"/api/v1/companies/{company.id}/imports/commit",
+        json=payload,
+        headers=_mutation_headers(browser_headers),
+    )
+
+    assert committed.status_code == 200
+    result = committed.json()
+    assert result["acceptedCount"] == 3
+    assert result["rejectedCount"] == 2
+    assert [(row["lineNumber"], row["accepted"]) for row in result["rows"]] == [
+        (2, True),
+        (3, True),
+        (4, False),
+        (5, True),
+        (6, False),
+    ]
+    assert "EAN" in result["rows"][2]["reason"]
+    assert "00000009" not in result["rows"][2]["reason"]
+    assert "EAN" in result["rows"][4]["reason"]
+    db_session.expire_all()
+    assert db_session.query(CatalogItem).filter_by(company_id=company.id).count() == 4
+    db_session.refresh(existing)
+    assert existing.description == "Updated version"
+    assert existing.netto_price == Decimal("3.25")
+    assert db_session.query(CatalogItem).filter_by(
+        company_id=company.id, article_number="0002"
+    ).one().ean == "00000002"
+
+
+def test_import_commit_rolls_back_every_row_on_systemic_database_failure(
+    catalog_api, browser_headers, db_session, test_engine
+):
+    api = catalog_api
+    company = make_company(db_session, name="Atomic supplier")
+    existing = make_catalog_item(
+        db_session,
+        company,
+        article_number="0001",
+        description="Before failure",
+        ean="00000001",
+        netto_price=Decimal("1.00"),
+    )
+    db_session.commit()
+    payload = {
+        "rows": [
+            {
+                "lineNumber": 2,
+                "articleNumber": "0001",
+                "description": "Should roll back",
+                "ean": "00000001",
+                "nettoPrice": "2.00",
+            },
+            {
+                "lineNumber": 3,
+                "articleNumber": "0002",
+                "description": "Insert fails",
+                "ean": "00000002",
+                "nettoPrice": "3.00",
+            },
+        ]
+    }
+    insert_count = 0
+
+    def fail_second_insert(connection, cursor, statement, parameters, context, executemany):
+        nonlocal insert_count
+        normalized = statement.lstrip().upper()
+        if normalized.startswith(("INSERT INTO CATALOG_ITEMS", "UPDATE CATALOG_ITEMS")):
+            insert_count += 1
+            if insert_count == 2:
+                raise OperationalError(statement, parameters, RuntimeError("database unavailable"))
+
+    event.listen(test_engine, "before_cursor_execute", fail_second_insert)
+    try:
+        response = api.post(
+            f"/api/v1/companies/{company.id}/imports/commit",
+            json=payload,
+            headers=_mutation_headers(browser_headers),
+        )
+    finally:
+        event.remove(test_engine, "before_cursor_execute", fail_second_insert)
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "service_unavailable"
+    db_session.expire_all()
+    assert db_session.query(CatalogItem).filter_by(company_id=company.id).count() == 1
+    assert db_session.get(CatalogItem, existing.id).description == "Before failure"

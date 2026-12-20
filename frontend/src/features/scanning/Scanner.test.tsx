@@ -1,0 +1,98 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Scanner } from "./Scanner";
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const matched = (ean: string, requestId: string) => ({
+  record: {
+    id: `record-${requestId}`,
+    sessionId: "session-1",
+    requestId,
+    ean,
+    scannedAt: "2026-12-19T10:00:00Z",
+    status: "matched",
+  },
+  itemSummary: {
+    id: "item-1",
+    companyName: "North Star Books",
+    articleNumber: "0042",
+    description: "A small atlas",
+    ean,
+    count: 1,
+    unitPrice: "5.64",
+    summedPrice: "5.64",
+  },
+});
+
+function enterCode(input: HTMLElement, ean: string) {
+  fireEvent.change(input, { target: { value: ean } });
+  fireEvent.keyDown(input, { key: "Enter", code: "Enter", charCode: 13 });
+  fireEvent.submit(input.closest("form")!);
+}
+
+describe("Scanner", () => {
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
+
+  it("preserves leading zeroes and serializes quick Enter submissions in order", async () => {
+    let finishFirst!: (response: Response) => void;
+    const firstRequest = new Promise<Response>((resolve) => { finishFirst = resolve; });
+    vi.mocked(fetch)
+      .mockReturnValueOnce(firstRequest)
+      .mockResolvedValueOnce(jsonResponse(matched("0001234567890", "second")));
+    const onRecord = vi.fn();
+    render(<Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord} />);
+    const input = screen.getByRole("textbox", { name: /scan barcode/i });
+
+    enterCode(input, "0001234567890");
+    enterCode(input, "0009876543210");
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({
+      ean: "0001234567890",
+    });
+    finishFirst(jsonResponse(matched("0001234567890", "first")));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toMatchObject({
+      ean: "0009876543210",
+    });
+    await waitFor(() => expect(onRecord).toHaveBeenCalledTimes(2));
+    const firstBody = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    const secondBody = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body));
+    expect(firstBody.requestId).not.toBe(secondBody.requestId);
+    expect(screen.getByRole("textbox", { name: /scan barcode/i })).toHaveFocus();
+  });
+
+  it("shows an explicit not-saved rescan message after a 503 and never retries automatically", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse({ code: "database_unavailable", message: "Service unavailable.", details: null }, 503),
+    );
+    render(<Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} />);
+    const input = screen.getByRole("textbox", { name: /scan barcode/i });
+
+    enterCode(input, "000321");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/000321.*not saved.*rescan/i);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports ambiguous scans without triggering the not-found sound", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({
+      record: {
+        id: "record-a", sessionId: "session-1", requestId: "r1", ean: "1234",
+        scannedAt: "2026-12-19T10:00:00Z", status: "ambiguous",
+      },
+    }));
+    const onNotFound = vi.fn();
+    render(<Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onNotFound={onNotFound} />);
+    enterCode(screen.getByRole("textbox", { name: /scan barcode/i }), "1234");
+
+    expect(await screen.findByText(/more than one supplier matches/i)).toBeInTheDocument();
+    expect(onNotFound).not.toHaveBeenCalled();
+  });
+});

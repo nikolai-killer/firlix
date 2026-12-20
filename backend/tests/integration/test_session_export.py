@@ -1,0 +1,148 @@
+import csv
+import io
+import uuid
+from decimal import Decimal
+
+import pytest
+
+from app.core.auth import require_authenticated_operator, require_csrf
+from app.models import ScanRecord
+from tests.factories import make_catalog_item, make_company, make_inventory_session
+
+
+@pytest.fixture
+def private_api(client):
+    from app.api.v1.export_routes import router as export_router
+    from app.api.v1.item_summary_routes import router as item_summary_router
+    from app.api.v1.scan_routes import router as scan_router
+
+    for router in (scan_router, item_summary_router, export_router):
+        for route in router.routes:
+            path = f"/api/v1{route.path}"
+            if not any(getattr(existing, "path", None) == path for existing in client.app.routes):
+                client.app.include_router(router, prefix="/api/v1")
+                break
+
+    client.app.dependency_overrides[require_authenticated_operator] = lambda: "operator"
+    client.app.dependency_overrides[require_csrf] = lambda: None
+    return client
+
+
+def _mutation_headers(browser_headers):
+    return {**browser_headers, "X-CSRF-Token": "test-csrf-token"}
+
+
+def _scan(client, browser_headers, session_id, ean):
+    response = client.post(
+        f"/api/v1/sessions/{session_id}/scans",
+        json={"requestId": str(uuid.uuid4()), "ean": ean},
+        headers=_mutation_headers(browser_headers),
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
+    private_api, db_session, browser_headers
+):
+    inventory_session = make_inventory_session(db_session, name='"unsafe session name"')
+    other_session = make_inventory_session(db_session)
+    company = make_company(db_session, name="=Supplier")
+    variable_item = make_catalog_item(
+        db_session,
+        company,
+        article_number="+0001",
+        description='Zebra; "large"\ncontinued',
+        ean="@00042",
+        netto_price=Decimal("1.00"),
+    )
+    make_catalog_item(
+        db_session,
+        company,
+        article_number="\t0002",
+        description="Apple",
+        ean="00043",
+        netto_price=Decimal("4.00"),
+    )
+    make_catalog_item(
+        db_session,
+        company,
+        article_number="\r0003",
+        description="Carrot",
+        ean="-00044",
+        netto_price=Decimal("5.00"),
+    )
+    db_session.commit()
+
+    _scan(private_api, browser_headers, inventory_session.id, "@00042")
+    variable_item.netto_price = Decimal("2.10")
+    db_session.commit()
+    _scan(private_api, browser_headers, inventory_session.id, "@00042")
+    _scan(private_api, browser_headers, inventory_session.id, "00043")
+    _scan(private_api, browser_headers, inventory_session.id, "-00044")
+    _scan(private_api, browser_headers, other_session.id, "00043")
+
+    summary_response = private_api.get(
+        f"/api/v1/sessions/{inventory_session.id}/items", headers=browser_headers
+    )
+    export_response = private_api.get(
+        f"/api/v1/sessions/{inventory_session.id}/export.csv", headers=browser_headers
+    )
+
+    assert summary_response.status_code == 200
+    summaries = summary_response.json()
+    assert [row["description"] for row in summaries] == ["Apple", "Carrot", 'Zebra; "large"\ncontinued']
+    assert summaries[-1]["unitPrice"] == "Varies"
+    assert summaries[-1]["summedPrice"] == "3.10"
+    assert summaries[-1]["count"] == 2
+
+    assert export_response.status_code == 200
+    assert export_response.headers["content-type"].startswith("text/csv; charset=utf-8")
+    disposition = export_response.headers["content-disposition"]
+    assert disposition.startswith('attachment; filename="session-')
+    assert "unsafe session name" not in disposition
+    rows = list(csv.reader(io.StringIO(export_response.content.decode("utf-8"), newline=""), delimiter=";"))
+    assert rows[0] == [
+        "Company",
+        "Article number",
+        "Description",
+        "EAN",
+        "Unit price",
+        "Count",
+        "Summed price",
+    ]
+    assert [row[2] for row in rows[1:]] == [
+        "Apple",
+        "Carrot",
+        'Zebra; "large"\ncontinued',
+    ]
+    assert rows[1][0] == "'=Supplier"
+    assert rows[1][1] == "'\t0002"
+    assert rows[1][4:] == ["4.00", "1", "4.00"]
+    assert rows[2][1] == "'\r0003"
+    assert rows[2][3] == "'-00044"
+    assert rows[3][1] == "'+0001"
+    assert rows[3][3] == "'@00042"
+    assert rows[3][4:] == ["Varies", "2", "3.10"]
+    assert db_session.query(ScanRecord).filter_by(session_id=other_session.id).count() == 1
+
+
+def test_empty_session_export_returns_utf8_header_only(private_api, db_session, browser_headers):
+    inventory_session = make_inventory_session(db_session)
+    db_session.commit()
+
+    response = private_api.get(
+        f"/api/v1/sessions/{inventory_session.id}/export.csv", headers=browser_headers
+    )
+
+    assert response.status_code == 200
+    rows = list(csv.reader(io.StringIO(response.content.decode("utf-8"), newline=""), delimiter=";"))
+    assert rows == [[
+        "Company",
+        "Article number",
+        "Description",
+        "EAN",
+        "Unit price",
+        "Count",
+        "Summed price",
+    ]]

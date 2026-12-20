@@ -1,0 +1,69 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionChooser } from "./SessionChooser";
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const savedSession = {
+  id: "session-123",
+  name: "Spring shelves",
+  createdAt: "2026-12-18T10:00:00Z",
+  totalScans: 14,
+  matchedScans: 12,
+};
+
+describe("SessionChooser", () => {
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
+
+  it("explains blank names and does not create a session", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [] }));
+    const user = userEvent.setup();
+    render(<SessionChooser csrfToken="csrf" onSelect={vi.fn()} />);
+
+    await user.click(await screen.findByRole("button", { name: /create session/i }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/enter a session name/i);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("trims a new name and selects the created session", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ sessions: [] }))
+      .mockResolvedValueOnce(jsonResponse({ ...savedSession, name: "New count" }));
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<SessionChooser csrfToken="csrf" onSelect={onSelect} />);
+
+    await user.type(await screen.findByRole("textbox", { name: /session name/i }), "  New count  ");
+    await user.click(screen.getByRole("button", { name: /create session/i }));
+
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: "New count" })));
+    expect(fetch).toHaveBeenLastCalledWith(
+      expect.stringMatching(/\/api\/v1\/sessions$/),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ name: "New count" }),
+      }),
+    );
+    expect(new Headers(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf");
+  });
+
+  it("lists saved sessions and resumes the selected one", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [savedSession] }));
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<SessionChooser csrfToken="csrf" onSelect={onSelect} />);
+
+    await user.click(await screen.findByRole("button", { name: /continue session spring shelves/i }));
+
+    expect(onSelect).toHaveBeenCalledWith(savedSession);
+    expect(screen.getByText(/14 scans/)).toBeInTheDocument();
+    expect(screen.getByText(/12 matched/)).toBeInTheDocument();
+  });
+});

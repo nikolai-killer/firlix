@@ -1,0 +1,44 @@
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base
+
+
+class InventorySession(Base):
+    __tablename__ = "inventory_sessions"
+    __table_args__ = (CheckConstraint("length(trim(name)) > 0", name="ck_inventory_session_name_nonblank"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class ScanRecord(Base):
+    __tablename__ = "scan_records"
+    __table_args__ = (
+        UniqueConstraint("client_request_id", name="uq_scan_client_request_id"),
+        CheckConstraint("status IN ('matched', 'not_found', 'ambiguous')", name="ck_scan_status"),
+        CheckConstraint("length(trim(scanned_ean)) > 0", name="ck_scan_ean_nonblank"),
+        CheckConstraint("(status = 'matched' AND catalog_item_id IS NOT NULL AND unit_price_at_scan IS NOT NULL) OR (status <> 'matched' AND catalog_item_id IS NULL AND unit_price_at_scan IS NULL)", name="ck_scan_match_snapshot"),
+        Index("ix_scan_session_time", "session_id", "scanned_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("inventory_sessions.id", ondelete="CASCADE"), nullable=False)
+    client_request_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    scanned_ean: Mapped[str] = mapped_column(String(64), nullable=False)
+    scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    catalog_item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("catalog_items.id", ondelete="RESTRICT"), nullable=True)
+    company_name_at_scan: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    article_number_at_scan: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    description_at_scan: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ean_at_scan: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    netto_price_at_scan: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    discount_percent_at_scan: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    unit_price_at_scan: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
