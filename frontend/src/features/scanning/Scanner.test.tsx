@@ -82,6 +82,30 @@ describe("Scanner", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("plays the error sound when the backend cannot be reached", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const onScanError = vi.fn();
+    render(<LocaleProvider initialLocale="de"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onScanError={onScanError} /></LocaleProvider>);
+
+    enterCode(screen.getByRole("textbox", { name: /barcode scannen/i }), "asdf");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Der Scan für EAN asdf konnte nicht bestätigt werden/i);
+    expect(onScanError).toHaveBeenCalledTimes(1);
+  });
+
+  it("also plays the error sound for an unexpected scan error", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("not-json", {
+      headers: { "Content-Type": "application/json" },
+    }));
+    const onScanError = vi.fn();
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onScanError={onScanError} /></LocaleProvider>);
+
+    enterCode(screen.getByRole("textbox", { name: /scan barcode/i }), "asdf");
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(onScanError).toHaveBeenCalledTimes(1);
+  });
+
   it("reports ambiguous scans without triggering the not-found sound", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({
       record: {

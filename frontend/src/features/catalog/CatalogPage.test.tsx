@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n/LocaleContext";
@@ -57,19 +57,22 @@ describe("CatalogPage", () => {
     expect(await screen.findByText(/item removed from future scans/i)).toBeInTheDocument();
   });
 
-  it("confirms before permanently deleting a company", async () => {
+  it("shows a styled confirmation before permanently deleting a company", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }));
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /permanently delete north star books/i }));
 
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/permanently delete north star books.*catalog items.*historical scans/i));
+    const dialog = screen.getByRole("dialog", { name: /permanently delete this company/i });
+    expect(dialog).toHaveTextContent(/north star books.*catalog items.*historical scans.*cannot be undone/i);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await user.click(within(dialog).getByRole("button", { name: /delete company permanently/i }));
+
     const deleteCall = vi.mocked(fetch).mock.calls.find(([url, init]) =>
       String(url).endsWith("/companies/company-a") && init?.method === "DELETE",
     );
@@ -78,19 +81,22 @@ describe("CatalogPage", () => {
     expect(await screen.findByText(/company.*catalog items.*historical scans.*permanently deleted/i)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: /company/i })).toHaveValue("company-b");
     expect(screen.queryByRole("button", { name: /permanently delete north star books/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("does not delete a company when confirmation is canceled", async () => {
+  it("does not delete a company when the confirmation dialog is canceled", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }));
-    vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /permanently delete north star books/i }));
+    const dialog = screen.getByRole("dialog", { name: /permanently delete this company/i });
+    await user.click(within(dialog).getByRole("button", { name: /keep company/i }));
 
     expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /permanently delete north star books/i })).toBeInTheDocument();
   });
 

@@ -12,6 +12,7 @@ interface ScannerProps {
   csrfToken: string;
   onRecord: (record: ScanRecord, itemSummary?: ItemSummaryRecord) => void;
   onNotFound?: () => void;
+  onScanError?: () => void;
 }
 
 function createRequestId(): string {
@@ -26,7 +27,7 @@ function recordFromResponse(result: ScanResponse, ean: string): ScanRecord {
   return { ...result.record, ean: result.record.ean || ean };
 }
 
-export function Scanner({ sessionId, csrfToken, onRecord, onNotFound }: ScannerProps) {
+export function Scanner({ sessionId, csrfToken, onRecord, onNotFound, onScanError }: ScannerProps) {
   const { locale, t } = useLocale();
   const [ean, setEan] = useState("");
   const [feedback, setFeedback] = useState<LocalizedMessage | null>(null);
@@ -39,8 +40,10 @@ export function Scanner({ sessionId, csrfToken, onRecord, onNotFound }: ScannerP
   const pendingRef = useRef(0);
   const onRecordRef = useRef(onRecord);
   const onNotFoundRef = useRef(onNotFound);
+  const onScanErrorRef = useRef(onScanError);
   onRecordRef.current = onRecord;
   onNotFoundRef.current = onNotFound;
+  onScanErrorRef.current = onScanError;
 
   function enqueueScan(rawValue: string) {
     const value = rawValue.trim();
@@ -73,6 +76,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onNotFound }: ScannerP
           setFeedback(catalogMessage("scan.feedback.ambiguous", { ean: value }));
         }
       } catch (reason) {
+        onScanErrorRef.current?.();
         const notSent = [...queuedScansRef.current.values()];
         queuedScansRef.current.clear();
         queueGenerationRef.current += 1;

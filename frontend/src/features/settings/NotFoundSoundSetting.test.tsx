@@ -18,7 +18,7 @@ describe("NotFoundSoundSetting", () => {
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><NotFoundSoundSetting csrfToken="csrf" /></LocaleProvider>);
 
-    const select = await screen.findByRole("combobox", { name: /not-found sound/i });
+    const select = await screen.findByRole("combobox", { name: /scan failure sound/i });
     expect(select).toHaveValue("fail1");
     await user.selectOptions(select, "fail3");
 
@@ -32,5 +32,14 @@ describe("NotFoundSoundSetting", () => {
     );
     expect(new Headers(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf");
     expect(await screen.findByText(/sound saved/i)).toBeInTheDocument();
+  });
+
+  it.each(["de", "en"] as const)("uses the same sound names in %s", async (locale) => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ soundKey: "fail1" }));
+    render(<LocaleProvider initialLocale={locale}><NotFoundSoundSetting csrfToken="csrf" /></LocaleProvider>);
+
+    expect(await screen.findByRole("option", { name: "Windows Error" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Buzzer" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Failure" })).toBeInTheDocument();
   });
 });

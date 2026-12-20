@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import type { CatalogItem, Company } from "../../api/types";
 import { Button } from "../../components/Button";
@@ -22,12 +22,44 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [loadingItems, setLoadingItems] = useState(false);
   const [removingCompany, setRemovingCompany] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<LocalizedMessage | null>(null);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [status, setStatus] = useState<LocalizedMessage | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogWasOpen = useRef(false);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const companySelectRef = useRef<HTMLSelectElement>(null);
+  const focusCompanySelectOnClose = useRef(false);
   const selectedCompany = useMemo(
     () => companies.find((company) => company.id === selectedCompanyId) ?? null,
     [companies, selectedCompanyId],
   );
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (deleteDialogOpen) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      dialog.focus();
+    } else if (dialog.open) {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+      if (dialogWasOpen.current) {
+        if (focusCompanySelectOnClose.current) {
+          focusCompanySelectOnClose.current = false;
+          companySelectRef.current?.focus();
+        } else if (deleteTriggerRef.current?.isConnected) {
+          deleteTriggerRef.current.focus();
+        }
+      }
+    }
+    dialogWasOpen.current = deleteDialogOpen;
+  }, [deleteDialogOpen]);
 
   useEffect(() => {
     let active = true;
@@ -85,21 +117,23 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   async function deleteSelectedCompany() {
     const company = selectedCompany;
     if (!company || removingCompany) return;
-    if (!window.confirm(t("catalog.companySelect.confirmDelete", { name: company.name }))) return;
 
     const nextCompany = companies.find((item) => item.id !== company.id && item.isActive)
       ?? companies.find((item) => item.id !== company.id)
       ?? null;
     setRemovingCompany(true);
+    setDeleteError(null);
     setError(null);
     setStatus(null);
     try {
       await deleteCompany(company.id, csrfToken);
       setCompanies((current) => current.filter((item) => item.id !== company.id));
       setSelectedCompanyId((current) => current === company.id ? nextCompany?.id ?? null : current);
+      focusCompanySelectOnClose.current = true;
+      setDeleteDialogOpen(false);
       setStatus(catalogMessage("catalog.status.companyDeleted"));
     } catch (reason) {
-      setError(reason instanceof ApiError
+      setDeleteError(reason instanceof ApiError
         ? serverMessage(reason.message, reason.locale, "catalog.error.deleteCompany")
         : catalogMessage("catalog.error.deleteCompany"));
     } finally {
@@ -135,6 +169,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
       <div className="catalog-company-picker panel">
         <FormField id="company-select" label={t("catalog.companySelect.label")}>
           <select
+            ref={companySelectRef}
             id="company-select"
             name="company"
             value={selectedCompanyId ?? ""}
@@ -152,7 +187,16 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
           </select>
         </FormField>
         {selectedCompany && (
-          <Button type="button" variant="danger" disabled={removingCompany} onClick={() => void deleteSelectedCompany()}>
+          <Button
+            type="button"
+            variant="danger"
+            disabled={removingCompany}
+            onClick={(event) => {
+              deleteTriggerRef.current = event.currentTarget;
+              setDeleteError(null);
+              setDeleteDialogOpen(true);
+            }}
+          >
             {t("catalog.companySelect.delete", { name: selectedCompany.name })}
           </Button>
         )}
@@ -170,6 +214,37 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         onStatus={showStatus}
       />
       {loadingItems && <p className="quiet-message" role="status">{t("catalog.loadingItems")}</p>}
+      <dialog
+        ref={dialogRef}
+        className="confirm-dialog"
+        aria-modal="true"
+        aria-labelledby="delete-company-title"
+        aria-describedby="delete-company-description"
+        tabIndex={-1}
+        onCancel={(event) => {
+          event.preventDefault();
+          if (!removingCompany) setDeleteDialogOpen(false);
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget && !removingCompany) setDeleteDialogOpen(false);
+        }}
+      >
+        <div className="confirm-dialog__content">
+          <h2 id="delete-company-title">{t("catalog.companySelect.confirmDeleteTitle")}</h2>
+          <p id="delete-company-description">
+            {selectedCompany && t("catalog.companySelect.confirmDelete", { name: selectedCompany.name })}
+          </p>
+          {deleteError && <p className="form-alert" role="alert">{displayMessage(locale, deleteError)}</p>}
+          <div className="confirm-dialog__actions">
+            <Button type="button" variant="secondary" disabled={removingCompany} onClick={() => setDeleteDialogOpen(false)}>
+              {t("catalog.companySelect.cancelDelete")}
+            </Button>
+            <Button type="button" variant="danger" disabled={removingCompany} onClick={() => void deleteSelectedCompany()}>
+              {removingCompany ? t("catalog.companySelect.deleting") : t("catalog.companySelect.confirmDeleteAction")}
+            </Button>
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 }
