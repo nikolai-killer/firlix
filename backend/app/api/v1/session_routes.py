@@ -1,12 +1,17 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_authenticated_operator, require_csrf
 from app.db.engine import get_db
 from app.schemas.sessions import CreateSessionRequest, SessionResponse
-from app.services.sessions import create_inventory_session, get_inventory_session, list_inventory_sessions
+from app.services.sessions import (
+    create_inventory_session,
+    delete_inventory_session,
+    get_inventory_session,
+    list_inventory_sessions,
+)
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -40,3 +45,13 @@ def create_session(
 )
 def read_session(session_id: UUID, db: Session = Depends(get_db)) -> SessionResponse:
     return get_inventory_session(db, session_id)
+
+
+@router.delete(
+    "/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_csrf)],
+)
+def delete_session(session_id: UUID, db: Session = Depends(get_db)) -> Response:
+    delete_inventory_session(db, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

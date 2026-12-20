@@ -3,7 +3,8 @@
 from datetime import UTC, datetime
 import uuid
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -83,6 +84,20 @@ def list_inventory_sessions(db: Session) -> list[SessionResponse]:
         )
         for inventory_session, total_scans, matched_scans in rows
     ]
+
+
+def delete_inventory_session(db: Session, session_id: uuid.UUID) -> None:
+    inventory_session = db.get(InventorySession, session_id)
+    if inventory_session is None:
+        raise AppError(404, "not_found", translate("sessions.session_not_found"))
+
+    try:
+        db.execute(delete(ScanRecord).where(ScanRecord.session_id == session_id))
+        db.delete(inventory_session)
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
 
 
 def get_inventory_session(db: Session, session_id: uuid.UUID) -> SessionResponse:

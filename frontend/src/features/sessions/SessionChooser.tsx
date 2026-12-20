@@ -5,21 +5,24 @@ import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
-import { createSession, listSessions } from "./sessionApi";
+import { createSession, deleteSession, listSessions } from "./sessionApi";
 
 interface SessionChooserProps {
   csrfToken: string;
   onSelect: (session: InventorySession) => void;
   onReview?: (session: InventorySession) => void;
+  onSessionRemoved?: (sessionId: string) => void;
 }
 
-export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooserProps) {
+export function SessionChooser({ csrfToken, onSelect, onReview, onSessionRemoved }: SessionChooserProps) {
   const { locale, t, formatDate, formatNumber } = useLocale();
   const [name, setName] = useState("");
   const [sessions, setSessions] = useState<InventorySession[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [removingSessionId, setRemovingSessionId] = useState<string | null>(null);
   const [error, setError] = useState<LocalizedMessage | null>(null);
+  const [status, setStatus] = useState<LocalizedMessage | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -62,6 +65,27 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
     }
   }
 
+  async function handleRemoveSession(session: InventorySession) {
+    if (removingSessionId !== null) return;
+    if (!window.confirm(t("sessions.chooser.confirmRemove", { name: session.name }))) return;
+
+    setError(null);
+    setStatus(null);
+    setRemovingSessionId(session.id);
+    try {
+      await deleteSession(session.id, csrfToken);
+      setSessions((current) => current.filter((item) => item.id !== session.id));
+      setStatus(catalogMessage("sessions.chooser.removeStatus"));
+      onSessionRemoved?.(session.id);
+    } catch (reason) {
+      setError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "sessions.chooser.removeError")
+        : catalogMessage("sessions.chooser.removeError"));
+    } finally {
+      setRemovingSessionId(null);
+    }
+  }
+
   return (
     <div className="session-chooser">
       <header className="page-heading">
@@ -70,6 +94,8 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
           <p>{t("sessions.chooser.intro")}</p>
         </div>
       </header>
+      {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
+      {status && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, status)}</p>}
       <div className="session-chooser__layout">
         <section className="panel session-create" aria-labelledby="new-session-heading">
           <div className="panel-heading">
@@ -89,7 +115,6 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
                 onChange={(event) => setName(event.target.value)}
               />
             </FormField>
-            {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
             <Button type="submit" disabled={creating}>{creating ? t("sessions.chooser.creating") : t("sessions.chooser.create")}</Button>
           </form>
         </section>
@@ -114,14 +139,24 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
                     <p className="session-row__counts">{t(session.totalScans === 1 ? "sessions.chooser.counts.one" : "sessions.chooser.counts.other", { total: formatNumber(session.totalScans), matched: formatNumber(session.matchedScans) })}</p>
                   </div>
                   <div className="session-row__actions">
-                    <Button type="button" variant="secondary" onClick={() => onSelect(session)}>
+                    <Button type="button" variant="secondary" disabled={removingSessionId !== null} onClick={() => onSelect(session)}>
                       {t("sessions.chooser.continue", { name: session.name })}
                     </Button>
                     {onReview && (
-                      <Button type="button" variant="quiet" onClick={() => onReview(session)}>
+                      <Button type="button" variant="quiet" disabled={removingSessionId !== null} onClick={() => onReview(session)}>
                         {t("sessions.chooser.review", { name: session.name })}
                       </Button>
                     )}
+                    <Button
+                      type="button"
+                      variant="danger"
+                      disabled={removingSessionId !== null}
+                      onClick={() => void handleRemoveSession(session)}
+                    >
+                      {removingSessionId === session.id
+                        ? t("sessions.chooser.removing")
+                        : t("sessions.chooser.remove", { name: session.name })}
+                    </Button>
                   </div>
                 </li>
               ))}

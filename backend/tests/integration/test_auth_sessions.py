@@ -10,6 +10,7 @@ from sqlalchemy import select
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from app.core.auth import require_authenticated_operator, require_csrf
 from app.core.config import Settings
 from app.models import InventorySession, LoginSession, ScanRecord
 from tests.factories import make_catalog_item, make_company, make_inventory_session, make_scan
@@ -229,6 +230,32 @@ def test_authenticated_session_create_list_and_read_with_persisted_counts(
     read = client.get(f"/api/v1/sessions/{created_body['id']}")
     assert read.status_code == 200
     assert read.json() == listed_session
+
+
+def test_session_delete_removes_session_and_its_scan_history(
+    client: TestClient,
+    browser_headers: dict[str, str],
+    db_session,
+) -> None:
+    mount_story_routers(client)
+
+    client.app.dependency_overrides[require_authenticated_operator] = lambda: "operator"
+    client.app.dependency_overrides[require_csrf] = lambda: None
+
+    inventory_session = make_inventory_session(db_session, name="Old count")
+    make_scan(db_session, inventory_session, status="not_found")
+    session_id = inventory_session.id
+    db_session.commit()
+
+    deleted = client.delete(f"/api/v1/sessions/{session_id}", headers=browser_headers)
+
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+    assert db_session.scalar(select(InventorySession.id).where(InventorySession.id == session_id)) is None
+    assert db_session.scalars(
+        select(ScanRecord).where(ScanRecord.session_id == session_id)
+    ).all() == []
+    assert client.get(f"/api/v1/sessions/{session_id}").status_code == 404
 
 
 def test_blank_session_name_is_rejected_with_error_envelope(

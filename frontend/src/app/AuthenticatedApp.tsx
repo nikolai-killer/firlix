@@ -188,7 +188,20 @@ export function AuthenticatedApp() {
   } else if (currentView === "sessions" && showReview && activeSession) {
     content = <SessionReview session={activeSession} csrfToken={csrfToken} onBack={() => setShowReview(false)} />;
   } else if (currentView === "sessions" || !activeSession) {
-    content = <SessionChooser csrfToken={csrfToken} onSelect={handleSessionSelected} onReview={handleReviewSession} />;
+    content = (
+      <SessionChooser
+        csrfToken={csrfToken}
+        onSelect={handleSessionSelected}
+        onReview={handleReviewSession}
+        onSessionRemoved={(sessionId) => {
+          if (activeSession?.id !== sessionId) return;
+          setActiveSession(null);
+          setRecords([]);
+          setItems([]);
+          setWorkspaceError(null);
+        }}
+      />
+    );
   } else {
     content = (
       <div className="scan-workspace">

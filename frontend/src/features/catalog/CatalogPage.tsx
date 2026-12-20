@@ -21,6 +21,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [loadingItems, setLoadingItems] = useState(false);
+  const [removingCompany, setRemovingCompany] = useState(false);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [status, setStatus] = useState<LocalizedMessage | null>(null);
   const selectedCompany = useMemo(
@@ -82,15 +83,22 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   }, [selectedCompanyId]);
 
   async function removeCompany() {
-    if (!selectedCompany || !selectedCompany.isActive) return;
+    const company = selectedCompany;
+    if (!company || !company.isActive || removingCompany) return;
+    if (!window.confirm(t("catalog.companySelect.confirmRemove", { name: company.name }))) return;
+
+    setRemovingCompany(true);
+    setError(null);
     try {
-      await deactivateCompany(selectedCompany.id, csrfToken);
-      setCompanies((current) => current.map((company) => company.id === selectedCompany.id ? { ...company, isActive: false } : company));
+      await deactivateCompany(company.id, csrfToken);
+      setCompanies((current) => current.map((item) => item.id === company.id ? { ...item, isActive: false } : item));
       setStatus(catalogMessage("catalog.status.companyRemoved"));
     } catch (reason) {
       setError(reason instanceof ApiError
         ? serverMessage(reason.message, reason.locale, "catalog.error.removeCompany")
         : catalogMessage("catalog.error.removeCompany"));
+    } finally {
+      setRemovingCompany(false);
     }
   }
 
@@ -139,7 +147,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
           </select>
         </FormField>
         {selectedCompany?.isActive && (
-          <Button type="button" variant="danger" onClick={() => void removeCompany()}>
+          <Button type="button" variant="danger" disabled={removingCompany} onClick={() => void removeCompany()}>
             {t("catalog.companySelect.remove", { name: selectedCompany.name })}
           </Button>
         )}

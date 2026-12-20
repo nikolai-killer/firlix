@@ -27,6 +27,10 @@ export function createSession(name: string, csrfToken: string): Promise<Inventor
   }, csrfToken);
 }
 
+export function deleteSession(sessionId: string, csrfToken: string): Promise<void> {
+  return apiRequest<void>(`/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }, csrfToken);
+}
+
 export function readSession(sessionId: string): Promise<InventorySession> {
   return apiRequest<InventorySession>(`/sessions/${encodeURIComponent(sessionId)}`);
 }
