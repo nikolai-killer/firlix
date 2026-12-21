@@ -195,6 +195,107 @@ describe("AuthenticatedApp", () => {
     expect(creationRequests[0].body).toBe(JSON.stringify({ name: createdSupplier.name, discountPercent: "0", priority: "10" }));
   });
 
+  it("confirms and cancels supplier deletion from both the overview and detail", async () => {
+    const activeSuppliers = [...suppliers];
+    const deleteRequests: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(String(input));
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (pathname === "/api/v1/auth/session") return jsonResponse({ authenticated: true, csrfToken: "csrf" });
+      if (pathname === "/api/v1/companies" && method === "GET") return jsonResponse({ companies: activeSuppliers });
+      if (pathname.endsWith("/items") && method === "GET") return jsonResponse({ items: [] });
+      const supplierDelete = pathname.match(/^\/api\/v1\/companies\/([^/]+)$/);
+      if (supplierDelete && method === "DELETE") {
+        deleteRequests.push(supplierDelete[1]);
+        const remaining = activeSuppliers.filter((supplier) => supplier.id !== supplierDelete[1]);
+        activeSuppliers.splice(0, activeSuppliers.length, ...remaining);
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected API request: ${method} ${pathname}`);
+    });
+
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider initialLocale="en">
+        <ThemeProvider>
+          <AuthenticatedApp />
+        </ThemeProvider>
+      </LocaleProvider>,
+    );
+
+    await user.click((await screen.findAllByRole("button", { name: "Catalog" }))[0]);
+    await user.click(await screen.findByRole("button", { name: "Permanently delete supplier North Star Books" }));
+
+    expect(window.location.pathname).toBe("/catalog");
+    let dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
+    expect(dialog).toHaveTextContent(/north star books.*catalog items.*matched scan history.*session-summary counts.*not[- ]found and ambiguous.*remain recorded/i);
+    await user.click(within(dialog).getByRole("button", { name: "Keep supplier" }));
+    expect(window.location.pathname).toBe("/catalog");
+    expect(screen.getByRole("link", { name: /north star books.*priority 1\.5/i })).toBeInTheDocument();
+    expect(deleteRequests).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Permanently delete supplier North Star Books" }));
+    dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
+    await user.click(within(dialog).getByRole("button", { name: "Delete supplier permanently" }));
+    await waitFor(() => expect(deleteRequests).toEqual(["company-north-star"]));
+    expect(window.location.pathname).toBe("/catalog");
+    expect(screen.queryByRole("link", { name: /north star books/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /little lantern.*priority 2/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: /little lantern.*priority 2/i }));
+    expect(window.location.pathname).toBe("/catalog/suppliers/company-lantern");
+    await user.click(await screen.findByRole("button", { name: "Permanently delete supplier Little Lantern" }));
+    dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
+    await user.click(within(dialog).getByRole("button", { name: "Keep supplier" }));
+    expect(window.location.pathname).toBe("/catalog/suppliers/company-lantern");
+    expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveValue("Little Lantern");
+    expect(deleteRequests).toEqual(["company-north-star"]);
+
+    await user.click(screen.getByRole("button", { name: "Permanently delete supplier Little Lantern" }));
+    dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
+    await user.click(within(dialog).getByRole("button", { name: "Delete supplier permanently" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/catalog"));
+    expect(deleteRequests).toEqual(["company-north-star", "company-lantern"]);
+    expect(screen.queryByRole("link", { name: /little lantern/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/supplier.*matched scan history.*session-summary counts.*permanently deleted/i)).toBeInTheDocument();
+  });
+
+  it("keeps a supplier visible and reports a clear error when deletion fails", async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(String(input));
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (pathname === "/api/v1/auth/session") return jsonResponse({ authenticated: true, csrfToken: "csrf" });
+      if (pathname === "/api/v1/companies" && method === "GET") return jsonResponse({ companies: suppliers });
+      if (pathname.endsWith("/items") && method === "GET") return jsonResponse({ items: [] });
+      if (pathname === "/api/v1/companies/company-north-star" && method === "DELETE") {
+        return new Response(JSON.stringify({ code: "service_unavailable", message: "Supplier deletion failed." }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected API request: ${method} ${pathname}`);
+    });
+
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider initialLocale="en">
+        <ThemeProvider>
+          <AuthenticatedApp />
+        </ThemeProvider>
+      </LocaleProvider>,
+    );
+
+    await user.click((await screen.findAllByRole("button", { name: "Catalog" }))[0]);
+    await user.click(await screen.findByRole("button", { name: "Permanently delete supplier North Star Books" }));
+    const dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
+    await user.click(within(dialog).getByRole("button", { name: "Delete supplier permanently" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Supplier deletion failed.");
+    expect(window.location.pathname).toBe("/catalog");
+    expect(screen.getByRole("link", { name: /north star books.*priority 1\.5/i })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toHaveTextContent(/permanently deleted/i);
+  });
+
   it("keeps supplier creation labels, validation, and status in German", async () => {
     const createdSupplier = {
       id: "company-new-de",
