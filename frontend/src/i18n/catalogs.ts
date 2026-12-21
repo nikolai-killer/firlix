@@ -154,7 +154,7 @@ export const catalogs = {
     "catalog.companyForm.create": "Firma erstellen",
     "catalog.companyForm.error.name": "Gib einen Firmennamen ein.",
     "catalog.companyForm.error.discount": "Der Rabatt muss eine Zahl zwischen 0 und 100 sein.",
-    "catalog.companyForm.error.priority": "Die Priorität muss eine endliche Zahl sein.",
+    "catalog.companyForm.error.priority": "Die Priorität muss eine positive Zahl mit höchstens zwei Nachkommastellen sein.",
     "catalog.companyForm.error.generic": "Die Firmendetails konnten nicht gespeichert werden.",
 
     "catalog.import.title": "Lieferantendatei importieren",
@@ -390,7 +390,7 @@ export const catalogs = {
     "catalog.companyForm.create": "Create company",
     "catalog.companyForm.error.name": "Enter a company name.",
     "catalog.companyForm.error.discount": "Discount must be a number from 0 to 100.",
-    "catalog.companyForm.error.priority": "Priority must be a finite number.",
+    "catalog.companyForm.error.priority": "Priority must be a positive number with at most two decimal places.",
     "catalog.companyForm.error.generic": "The company details could not be saved.",
 
     "catalog.import.title": "Import supplier file",

@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_FLOOR
 import uuid
 
 from sqlalchemy import delete, func, select
@@ -23,6 +23,13 @@ def _conflict(message_key: str) -> AppError:
     return AppError(409, "conflict", translate(message_key))
 
 
+def _next_company_priority(db: Session) -> Decimal:
+    highest_priority = db.scalar(select(func.max(Company.priority)))
+    if highest_priority is None:
+        return Decimal("1")
+    return highest_priority.to_integral_value(rounding=ROUND_FLOOR) + Decimal("1")
+
+
 def _validate_company_values(*, name: str | None = None, discount: Decimal | None = None, priority: Decimal | None = None) -> None:
     if name is not None and not name.strip():
         raise AppError(422, "validation_error", translate("catalog.company_name_blank"))
@@ -32,10 +39,11 @@ def _validate_company_values(*, name: str | None = None, discount: Decimal | Non
         raise AppError(422, "validation_error", translate("catalog.discount_range"))
     if priority is not None and (
         not priority.is_finite()
-        or priority <= Decimal("-10000000000")
+        or priority <= Decimal("0")
         or priority >= Decimal("10000000000")
+        or priority != priority.quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
     ):
-        raise AppError(422, "validation_error", translate("catalog.priority_finite"))
+        raise AppError(422, "validation_error", translate("catalog.priority_invalid"))
 
 
 def _validate_item_values(
@@ -97,15 +105,16 @@ def list_company_items(
 
 
 def create_company(db: Session, payload: CompanyCreate) -> dict:
+    priority = payload.priority if payload.priority is not None else _next_company_priority(db)
     _validate_company_values(
         name=payload.name,
         discount=payload.discount_percent,
-        priority=payload.priority,
+        priority=priority,
     )
     company = Company(
         name=payload.name.strip(),
         discount_percent=payload.discount_percent,
-        priority=payload.priority,
+        priority=priority,
         is_active=True,
     )
     db.add(company)

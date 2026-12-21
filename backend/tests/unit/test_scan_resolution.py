@@ -60,27 +60,76 @@ def test_resolves_exact_trimmed_ean_with_leading_zeroes_and_rounds_half_up(db_se
     assert result.item_summary.summed_price == "0.01"
 
 
-def test_tied_lowest_priority_is_persisted_as_ambiguous(db_session) -> None:
+def test_lower_priority_company_wins_scan_matching_and_priorities_snapshot_to_recorded_scans(db_session) -> None:
     inventory_session = make_inventory_session(db_session)
-    for company_name in ("First tied supplier", "Second tied supplier"):
-        company = make_company(db_session, name=company_name, priority=Decimal("1"))
-        make_catalog_item(db_session, company, ean="00042")
-    make_company(db_session, name="Lower precedence supplier", priority=Decimal("2"))
+    higher_priority = make_company(db_session, name="Later supplier", priority=Decimal("2"))
+    winner = make_company(
+        db_session,
+        name="Preferred supplier",
+        discount_percent=Decimal("50.00"),
+        priority=Decimal("0.5"),
+    )
+    winner_item = make_catalog_item(
+        db_session,
+        winner,
+        article_number="0007",
+        description="Leading zero item",
+        ean="0000000000042",
+        netto_price=Decimal("0.01"),
+    )
+    make_catalog_item(
+        db_session,
+        higher_priority,
+        article_number="A-2",
+        ean="0000000000042",
+        netto_price=Decimal("8.00"),
+    )
     db_session.commit()
 
     result = process_scan(
         db_session,
         session_id=inventory_session.id,
         request_id=uuid.uuid4(),
-        ean="00042",
+        ean=" 0000000000042 \t",
     )
 
     assert result is not None
-    assert result.record.status == "ambiguous"
-    assert result.record.catalog_item_id is None
-    assert result.record.unit_price_at_scan is None
-    assert result.item_summary is None
-    assert get_item_summaries(db_session, inventory_session.id) == []
+    assert result.record.status == "matched"
+    assert result.record.scanned_ean == "0000000000042"
+    assert result.record.catalog_item_id == winner_item.id
+    assert result.record.company_name_at_scan == "Preferred supplier"
+    assert result.record.article_number_at_scan == "0007"
+    assert result.record.ean_at_scan == "0000000000042"
+    assert result.record.netto_price_at_scan == Decimal("0.01")
+    assert result.record.discount_percent_at_scan == Decimal("50.00")
+    assert result.record.unit_price_at_scan == Decimal("0.01")
+    assert result.item_summary is not None
+    assert result.item_summary.catalog_item_id == winner_item.id
+    assert result.item_summary.unit_price == "0.01"
+    assert result.item_summary.summed_price == "0.01"
+
+    winner.priority = Decimal("3")
+    db_session.commit()
+
+    second_result = process_scan(
+        db_session,
+        session_id=inventory_session.id,
+        request_id=uuid.uuid4(),
+        ean="0000000000042",
+    )
+
+    assert second_result is not None
+    assert second_result.record.catalog_item_id == higher_priority.items[0].id
+    assert second_result.record.company_name_at_scan == "Later supplier"
+    assert second_result.record.article_number_at_scan == "A-2"
+    assert second_result.record.ean_at_scan == "0000000000042"
+    assert second_result.record.netto_price_at_scan == Decimal("8.00")
+    assert second_result.record.discount_percent_at_scan == Decimal("0")
+    assert second_result.record.unit_price_at_scan == Decimal("8.00")
+
+    summaries = get_item_summaries(db_session, inventory_session.id)
+    assert len(summaries) == 2
+    assert {summary.catalog_item_id for summary in summaries} == {winner_item.id, higher_priority.items[0].id}
 
 
 def test_absent_ean_is_persisted_as_not_found_without_numeric_coercion(db_session) -> None:

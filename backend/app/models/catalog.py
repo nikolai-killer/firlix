@@ -14,6 +14,7 @@ class Company(Base):
         CheckConstraint("length(trim(name)) > 0", name="ck_companies_name_nonblank"),
         CheckConstraint("discount_percent >= 0 AND discount_percent <= 100", name="ck_companies_discount_range"),
         CheckConstraint("priority > -10000000000 AND priority < 10000000000", name="ck_companies_priority_finite"),
+        UniqueConstraint("priority", name="uq_companies_priority"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)

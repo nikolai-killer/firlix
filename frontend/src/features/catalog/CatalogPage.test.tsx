@@ -145,6 +145,7 @@ describe("CatalogPage", () => {
 
     await user.type(await screen.findByRole("textbox", { name: /company name/i }), "Little Lantern");
     await user.type(screen.getByRole("spinbutton", { name: /discount/i }), "5");
+    await user.clear(screen.getByRole("spinbutton", { name: /priority/i }));
     await user.type(screen.getByRole("spinbutton", { name: /priority/i }), "1");
     await user.click(screen.getByRole("button", { name: /create company/i }));
 
@@ -153,5 +154,22 @@ describe("CatalogPage", () => {
       expect.stringMatching(/\/api\/v1\/companies$/),
       expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "Little Lantern", discountPercent: "5", priority: "1" }) }),
     );
+  });
+
+  it.each([
+    ["en", /priority must be a positive number with at most two decimal places/i],
+    ["de", /priorität muss eine positive zahl mit höchstens zwei nachkommastellen sein/i],
+  ])("rejects invalid priority locally in %s", async (locale, expected) => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ companies: [] }));
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale={locale as "en" | "de"}><CatalogPage csrfToken="csrf" /></LocaleProvider>);
+
+    await user.type(await screen.findByRole("textbox", { name: locale === "en" ? /company name/i : /firmenname/i }), "Little Lantern");
+    await user.clear(screen.getByRole("spinbutton", { name: locale === "en" ? /priority/i : /priorität/i }));
+    await user.type(screen.getByRole("spinbutton", { name: locale === "en" ? /priority/i : /priorität/i }), "1.234");
+    await user.click(screen.getByRole("button", { name: locale === "en" ? /create company/i : /firma erstellen/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
