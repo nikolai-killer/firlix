@@ -195,15 +195,16 @@ describe("CatalogPage", () => {
     await user.click(await screen.findByRole("button", { name: /permanently delete supplier north star books/i }));
 
     const dialog = await screen.findByRole("dialog", { name: /permanently delete this supplier/i });
-    expect(dialog).toHaveTextContent(/north star books.*catalog items.*historical scans.*cannot be undone/i);
+    expect(dialog).toHaveTextContent(/north star books.*catalog items.*session-summary counts.*cannot be undone/i);
     await user.click(within(dialog).getByRole("button", { name: /delete supplier permanently/i }));
 
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/companies\/company-north-star$/),
       expect.objectContaining({ method: "DELETE" }),
     );
-    expect(await screen.findByText(/supplier, its catalog items, and their historical scans were permanently deleted/i)).toBeInTheDocument();
+    expect(await screen.findByText(/supplier, its catalog items, matched scan history, and session-summary counts were permanently deleted/i)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: /suppliers?/i })).toHaveValue("company-lantern");
+    expect(screen.queryByRole("option", { name: /north star books/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -219,6 +220,7 @@ describe("CatalogPage", () => {
     await user.click(within(dialog).getByRole("button", { name: /keep supplier/i }));
 
     expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("combobox", { name: /suppliers?/i })).toHaveValue("company-north-star");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /permanently delete supplier north star books/i })).toBeInTheDocument();
   });

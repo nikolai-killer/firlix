@@ -17,8 +17,9 @@ def catalog_api(client):
     from app.api.v1.company_routes import router as company_router
     from app.api.v1.import_routes import router as import_router
     from app.api.v1.item_routes import router as item_router
+    from app.api.v1.item_summary_routes import router as item_summary_router
 
-    for router in (company_router, item_router, import_router):
+    for router in (company_router, item_router, item_summary_router, import_router):
         for route in router.routes:
             path = f"/api/v1{route.path}"
             if not any(getattr(existing, "path", None) == path for existing in client.app.routes):
@@ -202,10 +203,19 @@ def test_company_delete_removes_catalog_records_and_linked_scan_history(
         unit_price=Decimal("7.60"),
     )
     unmatched_scan = make_scan(db_session, inventory_session, status="not_found")
+    ambiguous_scan = make_scan(db_session, inventory_session, status="ambiguous")
     item_id = item.id
     scan_id = scan.id
     unmatched_scan_id = unmatched_scan.id
+    ambiguous_scan_id = ambiguous_scan.id
     db_session.commit()
+    summary_before_delete = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/items",
+        headers=browser_headers,
+    )
+
+    assert summary_before_delete.status_code == 200
+    assert summary_before_delete.json()[0]["count"] == 1
 
     deleted_item = api.delete(
         f"/api/v1/items/{item.id}", headers=_mutation_headers(browser_headers)
@@ -231,9 +241,17 @@ def test_company_delete_removes_catalog_records_and_linked_scan_history(
         headers=browser_headers,
     ).status_code == 404
     db_session.expire_all()
+    assert api.get(f"/api/v1/sessions/{inventory_session.id}/items", headers=browser_headers).json() == []
     assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == scan_id)) is None
     assert db_session.scalar(select(CatalogItem.id).where(CatalogItem.id == item_id)) is None
     assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == unmatched_scan_id)) == unmatched_scan_id
+    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == ambiguous_scan_id)) == ambiguous_scan_id
+    assert db_session.scalar(
+        select(ScanRecord.id).where(
+            ScanRecord.session_id == inventory_session.id,
+            ScanRecord.status == "matched",
+        )
+    ) is None
 
 
 def test_import_preview_reports_each_line_and_does_not_write_catalog(
