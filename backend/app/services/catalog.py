@@ -82,7 +82,7 @@ def _company_payload(db: Session, company: Company) -> dict:
 
 def list_companies(db: Session) -> list[dict]:
     companies = db.scalars(
-        select(Company).order_by(func.lower(Company.name), Company.created_at, Company.id)
+        select(Company).order_by(Company.priority, Company.created_at, Company.id)
     ).all()
     return [_company_payload(db, company) for company in companies]
 

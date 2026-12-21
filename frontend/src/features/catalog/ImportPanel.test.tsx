@@ -92,6 +92,6 @@ describe("ImportPanel", () => {
     render(<LocaleProvider initialLocale="en"><ImportPanel companyId={null} csrfToken="csrf" /></LocaleProvider>);
 
     expect(screen.getByRole("button", { name: /preview import/i })).toBeDisabled();
-    expect(screen.getByText(/choose a company before importing/i)).toBeInTheDocument();
+    expect(screen.getByText(/choose a supplier before importing/i)).toBeInTheDocument();
   });
 });

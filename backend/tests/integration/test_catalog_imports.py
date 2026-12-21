@@ -122,6 +122,7 @@ def test_company_and_item_crud_validates_terms_and_preserves_strings(
         f"/api/v1/companies/{company['id']}/items", headers=browser_headers
     )
     assert listed_companies.status_code == 200
+    assert [row["name"] for row in listed_companies.json()] == ["ACME", "Defaulted supplier", "Second defaulted supplier"]
     assert listed_companies.json()[0]["itemCount"] == 1
     assert [row["id"] for row in listed_items.json()] == [item["id"]]
 

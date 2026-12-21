@@ -13,6 +13,10 @@ interface CompanyFormProps {
   onSaved: (company: Company, created: boolean) => void;
 }
 
+function titleForCompany(company: Company | null, t: ReturnType<typeof useLocale>["t"]) {
+  return company ? t("catalog.companyForm.existingTitle") : t("catalog.companyForm.newTitle");
+}
+
 export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
   const { locale, t } = useLocale();
   const [name, setName] = useState(company?.name ?? "");
@@ -68,7 +72,7 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
     <section className="panel company-form-panel" aria-labelledby="company-form-heading">
       <div className="panel-heading">
         <div>
-          <h2 id="company-form-heading">{company ? t("catalog.companyForm.existingTitle") : t("catalog.companyForm.newTitle")}</h2>
+          <h2 id="company-form-heading">{titleForCompany(company, t)}</h2>
           <p>{company ? t("catalog.companyForm.existingIntro") : t("catalog.companyForm.newIntro")}</p>
         </div>
       </div>

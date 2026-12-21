@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../i18n/LocaleContext";
+import { ThemeProvider } from "../theme/ThemeContext";
 import { AuthenticatedApp } from "./AuthenticatedApp";
 
 const savedSession = {
@@ -39,7 +40,9 @@ describe("AuthenticatedApp", () => {
     const user = userEvent.setup();
     render(
       <LocaleProvider initialLocale="en">
-        <AuthenticatedApp />
+        <ThemeProvider>
+          <AuthenticatedApp />
+        </ThemeProvider>
       </LocaleProvider>,
     );
 
