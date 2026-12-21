@@ -6,7 +6,7 @@ const SOUND_FILES: Record<SoundKey, string> = {
   fail3: "/sounds/fail3.mp3",
 };
 
-export function playNotFoundSound(soundKey: string): void {
+export function playFailureSound(soundKey: string): void {
   if (!isSoundKey(soundKey) || typeof Audio === "undefined") return;
   const audio = new Audio(SOUND_FILES[soundKey]);
   void audio.play().catch(() => {

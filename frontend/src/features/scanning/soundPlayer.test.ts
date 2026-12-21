@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { playNotFoundSound } from "./soundPlayer";
+import { playFailureSound } from "./soundPlayer";
 
-describe("playNotFoundSound", () => {
+describe("playFailureSound", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("plays only an allowlisted asset path", () => {
@@ -17,8 +17,8 @@ describe("playNotFoundSound", () => {
     }
     vi.stubGlobal("Audio", FakeAudio);
 
-    playNotFoundSound("fail2");
-    playNotFoundSound("https://example.invalid/audio.mp3");
+    playFailureSound("fail2");
+    playFailureSound("https://example.invalid/audio.mp3");
 
     expect(audioInstances).toHaveLength(1);
     expect(audioInstances[0].src).toBe("/sounds/fail2.mp3");

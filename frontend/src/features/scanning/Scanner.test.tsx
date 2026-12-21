@@ -54,6 +54,7 @@ describe("Scanner", () => {
 
     const title = screen.getByRole("heading", { level: 2, name: "Scan a barcode" });
     expect(title.closest(".scanner-panel__heading")).toContainElement(screen.getByRole("combobox", { name: "Failure sound" }));
+    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     expect(screen.queryByText("Scan a code and press Enter. Leading zeroes are kept.")).not.toBeInTheDocument();
   });
 
@@ -64,7 +65,8 @@ describe("Scanner", () => {
       .mockReturnValueOnce(firstRequest)
       .mockResolvedValueOnce(jsonResponse(matched("0001234567890", "second")));
     const onRecord = vi.fn();
-    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord} /></LocaleProvider>);
+    const onUnsuccessfulScan = vi.fn();
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
     const input = screen.getByRole("textbox", { name: /scan barcode/i });
 
     enterCode(input, "0001234567890");
@@ -80,6 +82,7 @@ describe("Scanner", () => {
       ean: "0009876543210",
     });
     await waitFor(() => expect(onRecord).toHaveBeenCalledTimes(2));
+    expect(onUnsuccessfulScan).not.toHaveBeenCalled();
     const firstBody = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
     const secondBody = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body));
     expect(firstBody.requestId).not.toBe(secondBody.requestId);
@@ -90,52 +93,68 @@ describe("Scanner", () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       jsonResponse({ code: "database_unavailable", message: "Service unavailable.", details: null }, 503),
     );
-    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} /></LocaleProvider>);
+    const onUnsuccessfulScan = vi.fn();
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
     const input = screen.getByRole("textbox", { name: /scan barcode/i });
 
     enterCode(input, "000321");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/000321.*not saved.*rescan/i);
+    expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays the failure sound for queued scans that are discarded after a request fails", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const onUnsuccessfulScan = vi.fn();
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
+    const input = screen.getByRole("textbox", { name: /scan barcode/i });
+
+    enterCode(input, "000321");
+    enterCode(input, "000654");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/000654/);
+    expect(onUnsuccessfulScan).toHaveBeenCalledTimes(2);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("plays the error sound when the backend cannot be reached", async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    const onScanError = vi.fn();
-    render(<LocaleProvider initialLocale="de"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onScanError={onScanError} /></LocaleProvider>);
+    const onUnsuccessfulScan = vi.fn();
+    render(<LocaleProvider initialLocale="de"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
 
     enterCode(screen.getByRole("textbox", { name: /barcode scannen/i }), "asdf");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Der Scan für EAN asdf konnte nicht bestätigt werden/i);
-    expect(onScanError).toHaveBeenCalledTimes(1);
+    expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
   });
 
   it("also plays the error sound for an unexpected scan error", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response("not-json", {
       headers: { "Content-Type": "application/json" },
     }));
-    const onScanError = vi.fn();
-    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onScanError={onScanError} /></LocaleProvider>);
+    const onUnsuccessfulScan = vi.fn();
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
 
     enterCode(screen.getByRole("textbox", { name: /scan barcode/i }), "asdf");
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(onScanError).toHaveBeenCalledTimes(1);
+    expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
   });
 
-  it("reports ambiguous scans without triggering the not-found sound", async () => {
+  it("plays the failure sound for ambiguous scans", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({
       record: {
         id: "record-a", sessionId: "session-1", requestId: "r1", ean: "1234",
         scannedAt: "2026-12-19T10:00:00Z", status: "ambiguous",
       },
     }));
-    const onNotFound = vi.fn();
-    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onNotFound={onNotFound} /></LocaleProvider>);
+    const onUnsuccessfulScan = vi.fn();
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
     enterCode(screen.getByRole("textbox", { name: /scan barcode/i }), "1234");
 
     expect(await screen.findByText(/more than one supplier matches/i)).toBeInTheDocument();
-    expect(onNotFound).not.toHaveBeenCalled();
+    expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
   });
 
   it("styles not-found feedback as an error", async () => {
@@ -145,10 +164,12 @@ describe("Scanner", () => {
         scannedAt: "2026-12-19T10:00:00Z", status: "not_found",
       },
     }));
-    render(<LocaleProvider initialLocale="de"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} /></LocaleProvider>);
+    const onUnsuccessfulScan = vi.fn();
+    render(<LocaleProvider initialLocale="de"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
     enterCode(screen.getByRole("textbox", { name: /barcode scannen/i }), "asdfadf");
 
     const feedback = await screen.findByText(/EAN asdfadf wurde im Katalog nicht gefunden/i);
     expect(feedback).toHaveClass("scan-feedback--not-found");
+    expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
   });
 });

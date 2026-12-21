@@ -9,7 +9,7 @@ import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } 
 import { AuthPage } from "../features/auth/AuthPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
 import { Scanner } from "../features/scanning/Scanner";
-import { playNotFoundSound } from "../features/scanning/soundPlayer";
+import { playFailureSound } from "../features/scanning/soundPlayer";
 import type { SoundKey } from "../features/scanning/soundOptions";
 import { NotFoundSoundSetting } from "../features/settings/NotFoundSoundSetting";
 import { ItemSummary } from "../features/sessions/ItemSummary";
@@ -257,8 +257,7 @@ export function AuthenticatedApp() {
               sessionId={activeSession.id}
               csrfToken={csrfToken}
               onRecord={handleScanRecord}
-              onNotFound={() => playNotFoundSound(soundKeyRef.current)}
-              onScanError={() => playNotFoundSound(soundKeyRef.current)}
+              onUnsuccessfulScan={() => playFailureSound(soundKeyRef.current)}
               headerAccessory={(
                 <NotFoundSoundSetting csrfToken={csrfToken} onSoundChange={(key) => {
                   soundKeyRef.current = key;

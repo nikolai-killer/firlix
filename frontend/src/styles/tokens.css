@@ -348,8 +348,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .scanner-panel__heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 19px; }
 .scanner-panel__heading h2 { margin: 0; }
 .scanner-panel__tools { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 12px; }
-.scanner-panel__ready { display: inline-flex; align-items: center; align-self: flex-start; gap: 7px; padding: 5px 9px; border: 1px solid #c8e1cf; border-radius: 6px; background: var(--color-success-bg); color: var(--color-success-text); font-size: 12px; font-weight: 650; }
-.scanner-panel__ready::before { width: 7px; height: 7px; border-radius: 50%; background: #4a8961; content: ""; }
 .scanner-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
 .scanner-form .form-field input { min-height: 52px; font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: 0.025em; }
 .scanner-form__submit { min-width: 110px; min-height: 52px; }
@@ -504,7 +502,6 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
   .scanner-panel { padding: 18px; }
   .scanner-panel__heading { align-items: flex-start; flex-direction: column; gap: 12px; }
   .scanner-panel__tools { width: 100%; justify-content: flex-start; }
-  .scanner-panel__ready { display: none; }
   .scanner-form { grid-template-columns: minmax(0, 1fr); }
   .scanner-form__submit { width: 100%; }
   .scan-layout__aside { grid-template-columns: minmax(0, 1fr); }
@@ -603,10 +600,8 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
 :root[data-theme="dark"] .form-field input:disabled,
 :root[data-theme="dark"] .form-field select:disabled { background: #293548; }
 :root[data-theme="dark"] .form-alert { border-color: #754746; color: #ffd0cb; }
-:root[data-theme="dark"] .inline-success,
-:root[data-theme="dark"] .scanner-panel__ready { border-color: #456c51; }
+:root[data-theme="dark"] .inline-success { border-color: #456c51; }
 :root[data-theme="dark"] .empty-state { border-color: #516078; }
 :root[data-theme="dark"] .scanner-panel { border-color: #45577e; }
-:root[data-theme="dark"] .scanner-panel__ready::before { background: #7bcc90; }
 :root[data-theme="dark"] tbody tr:hover { background: #263346; }
 

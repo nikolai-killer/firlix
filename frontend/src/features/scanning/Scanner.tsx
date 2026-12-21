@@ -11,8 +11,7 @@ interface ScannerProps {
   sessionId: string;
   csrfToken: string;
   onRecord: (record: ScanRecord, itemSummary?: ItemSummaryRecord) => void;
-  onNotFound?: () => void;
-  onScanError?: () => void;
+  onUnsuccessfulScan?: () => void;
   headerAccessory?: ReactNode;
 }
 
@@ -28,7 +27,7 @@ function recordFromResponse(result: ScanResponse, ean: string): ScanRecord {
   return { ...result.record, ean: result.record.ean || ean };
 }
 
-export function Scanner({ sessionId, csrfToken, onRecord, onNotFound, onScanError, headerAccessory }: ScannerProps) {
+export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, headerAccessory }: ScannerProps) {
   const { locale, t } = useLocale();
   const [ean, setEan] = useState("");
   const [feedback, setFeedback] = useState<LocalizedMessage | null>(null);
@@ -40,11 +39,9 @@ export function Scanner({ sessionId, csrfToken, onRecord, onNotFound, onScanErro
   const queuedScansRef = useRef(new Map<string, string>());
   const pendingRef = useRef(0);
   const onRecordRef = useRef(onRecord);
-  const onNotFoundRef = useRef(onNotFound);
-  const onScanErrorRef = useRef(onScanError);
+  const onUnsuccessfulScanRef = useRef(onUnsuccessfulScan);
   onRecordRef.current = onRecord;
-  onNotFoundRef.current = onNotFound;
-  onScanErrorRef.current = onScanError;
+  onUnsuccessfulScanRef.current = onUnsuccessfulScan;
 
   function enqueueScan(rawValue: string) {
     const value = rawValue.trim();
@@ -68,19 +65,19 @@ export function Scanner({ sessionId, csrfToken, onRecord, onNotFound, onScanErro
           const description = result.itemSummary?.description ?? record.description ?? t("catalog.itemTable.column.item");
           setError([]);
           setFeedback(catalogMessage("scan.feedback.matched", { description }));
-        } else if (record.status === "not_found") {
-          setError([]);
-          setFeedback(catalogMessage("scan.feedback.notFound", { ean: value }));
-          onNotFoundRef.current?.();
         } else {
+          onUnsuccessfulScanRef.current?.();
           setError([]);
-          setFeedback(catalogMessage("scan.feedback.ambiguous", { ean: value }));
+          setFeedback(record.status === "not_found"
+            ? catalogMessage("scan.feedback.notFound", { ean: value })
+            : catalogMessage("scan.feedback.ambiguous", { ean: value }));
         }
       } catch (reason) {
-        onScanErrorRef.current?.();
+        onUnsuccessfulScanRef.current?.();
         const notSent = [...queuedScansRef.current.values()];
         queuedScansRef.current.clear();
         queueGenerationRef.current += 1;
+        notSent.forEach(() => onUnsuccessfulScanRef.current?.());
         setFeedback(null);
         let messages: LocalizedMessage[];
         if (reason instanceof ApiError && reason.status === 503) {
@@ -119,7 +116,6 @@ export function Scanner({ sessionId, csrfToken, onRecord, onNotFound, onScanErro
         <h2 id="scanner-title">{t("scan.title")}</h2>
         <div className="scanner-panel__tools">
           {headerAccessory}
-          <span className="scanner-panel__ready" aria-hidden="true">{t("scan.ready")}</span>
         </div>
       </div>
       <form className="scanner-form" onSubmit={handleSubmit}>
