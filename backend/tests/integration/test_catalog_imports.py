@@ -62,16 +62,16 @@ def test_company_and_item_crud_validates_terms_and_preserves_strings(
     for invalid_priority in ("0", "-1", "1.234"):
         response = _create_company(api, browser_headers, priority=invalid_priority)
         assert response.status_code == 422
+    assert _create_company(api, browser_headers, priority="0.29").status_code == 201
 
     created_company = _create_company(
-        api, browser_headers, name="  ACME  ", discount="12.5", priority="0.25"
+        api, browser_headers, name="  ACME  ", discount="12.5", priority="0.30"
     )
     assert created_company.status_code == 201
     company = created_company.json()
     assert company["name"] == "ACME"
     assert company["discountPercent"] == "12.50"
-    assert company["priority"] == "0.2500"
-    assert company["isActive"] is True
+    assert company["priority"] == "0.3000"
     assert datetime.fromisoformat(company["createdAt"]).tzinfo is not None
     assert datetime.fromisoformat(company["updatedAt"]).tzinfo is not None
 
@@ -125,8 +125,8 @@ def test_company_and_item_crud_validates_terms_and_preserves_strings(
         f"/api/v1/companies/{company['id']}/items", headers=browser_headers
     )
     assert listed_companies.status_code == 200
-    assert [row["name"] for row in listed_companies.json()] == ["ACME", "Defaulted supplier", "Second defaulted supplier"]
-    assert listed_companies.json()[0]["itemCount"] == 1
+    assert [row["name"] for row in listed_companies.json()] == ["Supplier", "ACME", "Defaulted supplier", "Second defaulted supplier"]
+    assert next(row["itemCount"] for row in listed_companies.json() if row["id"] == company["id"]) == 1
     assert [row["id"] for row in listed_items.json()] == [item["id"]]
 
 
@@ -246,10 +246,6 @@ def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts
     )
     assert active_items.status_code == 200
     assert [row["description"] for row in active_items.json()] == ["Remaining item"]
-    assert [row["description"] for row in api.get(
-        f"/api/v1/companies/{company.id}/items?include_inactive=true",
-        headers=browser_headers,
-    ).json()] == ["Remaining item"]
 
     scan_after_delete = api.post(
         f"/api/v1/sessions/{inventory_session.id}/scans",

@@ -261,10 +261,13 @@ def test_changed_catalog_values_keep_event_snapshots_and_summary_varies(db_sessi
     assert first.record.unit_price_at_scan == Decimal("9.00")
 
 
-def test_empty_ean_is_ignored_and_inactive_catalog_entries_do_not_match(db_session) -> None:
+def test_empty_ean_is_ignored_and_deleted_catalog_entries_do_not_match(db_session) -> None:
     inventory_session = make_inventory_session(db_session)
-    inactive_company = make_company(db_session, is_active=False)
-    make_catalog_item(db_session, inactive_company, ean="00042")
+    company = make_company(db_session)
+    item = make_catalog_item(db_session, company, ean="00042")
+    db_session.commit()
+
+    db_session.delete(item)
     db_session.commit()
 
     assert process_scan(

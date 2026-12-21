@@ -9,9 +9,9 @@ function jsonResponse(body: unknown) {
 }
 
 const suppliers = [
-  { id: "company-woodland", name: "Woodland Press", discountPercent: "15", priority: "9", isActive: true, itemCount: 1 },
-  { id: "company-north-star", name: "North Star Books", discountPercent: "10", priority: "1.5", isActive: true, itemCount: 2 },
-  { id: "company-lantern", name: "Little Lantern", discountPercent: "5", priority: "2", isActive: true, itemCount: 0 },
+  { id: "company-woodland", name: "Woodland Press", discountPercent: "15", priority: "9", itemCount: 1 },
+  { id: "company-north-star", name: "North Star Books", discountPercent: "10", priority: "1.5", itemCount: 2 },
+  { id: "company-lantern", name: "Little Lantern", discountPercent: "5", priority: "2", itemCount: 0 },
 ];
 
 function item(id: string, companyId: string, articleNumber: string, description: string, ean: string, nettoPrice: string) {
@@ -22,7 +22,6 @@ function item(id: string, companyId: string, articleNumber: string, description:
     description,
     ean,
     nettoPrice,
-    isActive: true,
   };
 }
 
@@ -50,7 +49,6 @@ function mockCatalogFetch() {
         name: "Little Lantern",
         discountPercent: "5",
         priority: "1",
-        isActive: true,
         itemCount: 0,
       });
     }
@@ -62,7 +60,7 @@ function mockCatalogFetch() {
       const companyId = pathname.split("/")[4];
       const current = suppliers.find((supplier) => supplier.id === companyId);
       return jsonResponse({
-        ...(current ?? { id: companyId, name: "Unknown", discountPercent: "0", priority: "1", isActive: true, itemCount: 0 }),
+        ...(current ?? { id: companyId, name: "Unknown", discountPercent: "0", priority: "1", itemCount: 0 }),
         ...JSON.parse(String(init?.body ?? "{}")),
       });
     }
@@ -112,7 +110,6 @@ describe("CatalogPage", () => {
         name: "Little Lantern",
         discountPercent: "5",
         priority: "1",
-        isActive: true,
         itemCount: 0,
       }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }));
@@ -243,17 +240,4 @@ describe("CatalogPage", () => {
     expect(screen.getByRole("button", { name: /permanently delete supplier north star books/i })).toBeInTheDocument();
   });
 
-  it("rejects invalid priority locally in both locales", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ companies: [] }));
-    const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="de"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
-
-    await user.type(await screen.findByRole("textbox", { name: /firmenname|lieferantenname/i }), "Little Lantern");
-    await user.clear(screen.getByRole("spinbutton", { name: /priorität/i }));
-    await user.type(screen.getByRole("spinbutton", { name: /priorität/i }), "1.234");
-    await user.click(screen.getByRole("button", { name: /firma erstellen|lieferant erstellen/i }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/priorität muss eine positive zahl mit höchstens zwei nachkommastellen sein/i);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
 });

@@ -12,9 +12,8 @@ def make_company(
     name: str = "Sample supplier",
     discount_percent: Decimal = Decimal("0"),
     priority: Decimal = Decimal("1"),
-    is_active: bool = True,
 ) -> Company:
-    company = Company(name=name, discount_percent=discount_percent, priority=priority, is_active=is_active)
+    company = Company(name=name, discount_percent=discount_percent, priority=priority)
     session.add(company)
     session.flush()
     return company
@@ -28,7 +27,6 @@ def make_catalog_item(
     description: str = "Sample item",
     ean: str = "0001234567890",
     netto_price: Decimal = Decimal("10.00"),
-    is_active: bool = True,
 ) -> CatalogItem:
     item = CatalogItem(
         company_id=company.id,
@@ -36,7 +34,6 @@ def make_catalog_item(
         description=description,
         ean=ean,
         netto_price=netto_price,
-        is_active=is_active,
     )
     session.add(item)
     session.flush()

@@ -15,7 +15,6 @@ function createItems(count: number): CatalogItem[] {
       description: `Item ${number}`,
       ean: `000000${number}`,
       nettoPrice: `${index + 1}.00`,
-      isActive: true,
     };
   });
 }

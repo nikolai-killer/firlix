@@ -22,6 +22,13 @@ function sortCompaniesByPriority(companies: Company[]): Company[] {
   });
 }
 
+function nextDefaultPriority(companies: Company[]): string {
+  if (companies.length === 0) return "1";
+  const highestPriority = Math.max(...companies.map((company) => Number(company.priority)));
+  if (!Number.isFinite(highestPriority)) return "1";
+  return String(Math.floor(highestPriority) + 1);
+}
+
 export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const { locale, t } = useLocale();
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -44,6 +51,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     () => sortedCompanies.find((company) => company.id === selectedCompanyId) ?? null,
     [sortedCompanies, selectedCompanyId],
   );
+  const defaultPriority = useMemo(() => nextDefaultPriority(sortedCompanies), [sortedCompanies]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -77,7 +85,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         if (!active) return;
         const ordered = sortCompaniesByPriority(result);
         setCompanies(ordered);
-        setSelectedCompanyId(ordered.find((company) => company.isActive)?.id ?? ordered[0]?.id ?? null);
+        setSelectedCompanyId(ordered[0]?.id ?? null);
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -127,8 +135,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     const company = selectedCompany;
     if (!company || removingCompany) return;
 
-    const nextCompany = sortedCompanies.find((item) => item.id !== company.id && item.isActive)
-      ?? sortedCompanies.find((item) => item.id !== company.id)
+    const nextCompany = sortedCompanies.find((item) => item.id !== company.id)
       ?? null;
     setRemovingCompany(true);
     setDeleteError(null);
@@ -195,7 +202,6 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             {sortedCompanies.map((company) => (
               <option key={company.id} value={company.id}>
                 {company.name}
-                {company.isActive ? "" : t("catalog.companySelect.inactiveSuffix")}
               </option>
             ))}
           </select>
@@ -217,11 +223,11 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
       </div>
       {loadingCompanies && <p className="quiet-message" role="status">{t("catalog.loadingCompanies")}</p>}
       <div className="catalog-management-grid">
-        <CompanyForm company={selectedCompany} csrfToken={csrfToken} onSaved={handleCompanySaved} />
-        <ImportPanel companyId={selectedCompany?.isActive ? selectedCompany.id : null} csrfToken={csrfToken} onCommitted={reloadItems} />
+        <CompanyForm company={selectedCompany} csrfToken={csrfToken} defaultPriority={defaultPriority} onSaved={handleCompanySaved} />
+        <ImportPanel companyId={selectedCompany ? selectedCompany.id : null} csrfToken={csrfToken} onCommitted={reloadItems} />
       </div>
       <ItemTable
-        companyId={selectedCompany?.isActive ? selectedCompany.id : null}
+        companyId={selectedCompany ? selectedCompany.id : null}
         items={items}
         csrfToken={csrfToken}
         onReload={reloadItems}

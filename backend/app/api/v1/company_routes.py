@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_authenticated_operator, require_csrf
@@ -64,10 +64,9 @@ def delete_company(
 @router.get("/companies/{company_id}/items", response_model=list[CatalogItemResponse])
 def get_company_items(
     company_id: uuid.UUID,
-    include_inactive: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
-    return list_company_items(db, company_id, include_inactive=include_inactive)
+    return list_company_items(db, company_id)
 
 
 @router.post(

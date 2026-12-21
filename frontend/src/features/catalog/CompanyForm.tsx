@@ -10,33 +10,39 @@ import { saveCompany } from "./catalogApi";
 interface CompanyFormProps {
   company: Company | null;
   csrfToken: string;
+  defaultPriority?: string;
   onSaved: (company: Company, created: boolean) => void;
 }
 
-function titleForCompany(company: Company | null, t: ReturnType<typeof useLocale>["t"]) {
-  return company ? t("catalog.companyForm.existingTitle") : t("catalog.companyForm.newTitle");
+function isValidPriorityValue(value: string) {
+  const trimmed = value.trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) return false;
+  const numeric = Number(trimmed);
+  if (!Number.isFinite(numeric) || numeric <= 0) return false;
+  const [, fraction = ""] = trimmed.split(".");
+  return fraction.length <= 2;
 }
 
-export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
+export function CompanyForm({ company, csrfToken, defaultPriority = "1", onSaved }: CompanyFormProps) {
   const { locale, t } = useLocale();
   const [name, setName] = useState(company?.name ?? "");
   const [discountPercent, setDiscountPercent] = useState(company ? String(company.discountPercent) : "0");
-  const [priority, setPriority] = useState(company ? String(company.priority) : "1");
+  const [priority, setPriority] = useState(company ? String(company.priority) : defaultPriority);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setName(company?.name ?? "");
     setDiscountPercent(company ? String(company.discountPercent) : "0");
-    setPriority(company ? String(company.priority) : "1");
+    setPriority(company ? String(company.priority) : defaultPriority);
     setError(null);
-  }, [company?.id, company?.name, company?.discountPercent, company?.priority]);
+  }, [company?.id, company?.name, company?.discountPercent, company?.priority, defaultPriority]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleanName = name.trim();
     const discount = Number(discountPercent);
-    const order = Number(priority);
+    const priorityValue = priority.trim();
     if (!cleanName) {
       setError(catalogMessage("catalog.companyForm.error.name"));
       return;
@@ -45,7 +51,7 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
       setError(catalogMessage("catalog.companyForm.error.discount"));
       return;
     }
-    if (!Number.isFinite(order) || order <= 0 || Math.floor(order * 100) !== order * 100) {
+    if (!isValidPriorityValue(priorityValue)) {
       setError(catalogMessage("catalog.companyForm.error.priority"));
       return;
     }
@@ -56,7 +62,7 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
       const saved = await saveCompany(company?.id ?? null, {
         name: cleanName,
         discountPercent: discountPercent.trim(),
-        priority: priority.trim(),
+        priority: priorityValue,
       }, csrfToken);
       onSaved(saved, !company);
     } catch (reason) {
@@ -72,7 +78,7 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
     <section className="panel company-form-panel" aria-labelledby="company-form-heading">
       <div className="panel-heading">
         <div>
-          <h2 id="company-form-heading">{titleForCompany(company, t)}</h2>
+          <h2 id="company-form-heading">{company ? t("catalog.companyForm.existingTitle") : t("catalog.companyForm.newTitle")}</h2>
           <p>{company ? t("catalog.companyForm.existingIntro") : t("catalog.companyForm.newIntro")}</p>
         </div>
       </div>

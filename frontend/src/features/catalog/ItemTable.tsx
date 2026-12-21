@@ -73,12 +73,10 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onItemRemoved
     setEditingId(null);
   }, [companyId]);
 
-  const activeItems = items.filter((item) => item.isActive);
-  const normalizedSearch = search.trim().toLocaleLowerCase(locale);
-  const filteredItems = normalizedSearch
-    ? activeItems.filter((item) => [item.description, item.articleNumber, item.ean, item.nettoPrice]
-      .some((value) => value.toLocaleLowerCase(locale).includes(normalizedSearch)))
-    : activeItems;
+  const filteredItems = search.trim()
+    ? items.filter((item) => [item.description, item.articleNumber, item.ean, item.nettoPrice]
+      .some((value) => value.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale))))
+    : items;
   const pageCount = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageItems = filteredItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -160,14 +158,14 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onItemRemoved
             <h2 id="item-management-heading" ref={itemHeadingRef} tabIndex={-1}>{t("catalog.itemTable.title")}</h2>
             <p>{t("catalog.itemTable.intro")}</p>
           </div>
-          <span className="panel-count">{activeItems.length}</span>
+          <span className="panel-count">{items.length}</span>
         </div>
         {!companyId ? (
           <p className="empty-state">{t("catalog.itemTable.noCompany")}</p>
         ) : (
           <>
             {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
-            {activeItems.length === 0 ? (
+            {items.length === 0 ? (
               <p className="empty-state">{t("catalog.itemTable.empty")}</p>
             ) : (
               <>
@@ -244,28 +242,26 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onItemRemoved
                                   <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" />
                                 </svg>
                               </Button>
-                              {item.isActive && (
-                                <Button
-                                  type="button"
-                                  variant="danger"
-                                  className="icon-button"
-                                  aria-label={t("catalog.itemTable.remove", { description: item.description })}
-                                  title={t("catalog.itemTable.remove", { description: item.description })}
-                                  onClick={(event) => {
-                                    deleteTriggerRef.current = event.currentTarget;
-                                    setDeleteError(null);
-                                    setDeleteItem(item);
-                                  }}
-                                  disabled={saving}
-                                >
-                                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                                    <path d="M3 6h18" />
-                                    <path d="M8 6V4h8v2" />
-                                    <path d="m19 6-1 14H6L5 6" />
-                                    <path d="M10 11v5M14 11v5" />
-                                  </svg>
-                                </Button>
-                              )}
+                              <Button
+                                type="button"
+                                variant="danger"
+                                className="icon-button"
+                                aria-label={t("catalog.itemTable.remove", { description: item.description })}
+                                title={t("catalog.itemTable.remove", { description: item.description })}
+                                onClick={(event) => {
+                                  deleteTriggerRef.current = event.currentTarget;
+                                  setDeleteError(null);
+                                  setDeleteItem(item);
+                                }}
+                                disabled={saving}
+                              >
+                                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                  <path d="M3 6h18" />
+                                  <path d="M8 6V4h8v2" />
+                                  <path d="m19 6-1 14H6L5 6" />
+                                  <path d="M10 11v5M14 11v5" />
+                                </svg>
+                              </Button>
                             </td>
                           </tr>
                         ))}

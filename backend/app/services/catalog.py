@@ -41,7 +41,7 @@ def _validate_company_values(*, name: str | None = None, discount: Decimal | Non
         not priority.is_finite()
         or priority <= Decimal("0")
         or priority >= Decimal("10000000000")
-        or priority != priority.quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
+        or priority % Decimal("0.01") != 0
     ):
         raise AppError(422, "validation_error", translate("catalog.priority_invalid"))
 
@@ -62,10 +62,9 @@ def _validate_item_values(
 
 
 def _company_payload(db: Session, company: Company) -> dict:
-    active_item_count = db.scalar(
+    item_count = db.scalar(
         select(func.count(CatalogItem.id)).where(
             CatalogItem.company_id == company.id,
-            CatalogItem.is_active.is_(True),
         )
     )
     return {
@@ -73,8 +72,7 @@ def _company_payload(db: Session, company: Company) -> dict:
         "name": company.name,
         "discount_percent": company.discount_percent,
         "priority": company.priority,
-        "is_active": company.is_active,
-        "item_count": active_item_count or 0,
+        "item_count": item_count or 0,
         "created_at": company.created_at,
         "updated_at": company.updated_at,
     }
@@ -87,20 +85,16 @@ def list_companies(db: Session) -> list[dict]:
     return [_company_payload(db, company) for company in companies]
 
 
-def get_company(db: Session, company_id: uuid.UUID, *, active_only: bool = False) -> Company:
+def get_company(db: Session, company_id: uuid.UUID) -> Company:
     company = db.get(Company, company_id)
-    if company is None or (active_only and not company.is_active):
+    if company is None:
         raise _not_found("Company")
     return company
 
 
-def list_company_items(
-    db: Session, company_id: uuid.UUID, *, include_inactive: bool = False
-) -> list[CatalogItem]:
+def list_company_items(db: Session, company_id: uuid.UUID) -> list[CatalogItem]:
     get_company(db, company_id)
     statement = select(CatalogItem).where(CatalogItem.company_id == company_id)
-    if not include_inactive:
-        statement = statement.where(CatalogItem.is_active.is_(True))
     return list(db.scalars(statement.order_by(CatalogItem.description, CatalogItem.id)).all())
 
 
@@ -115,7 +109,6 @@ def create_company(db: Session, payload: CompanyCreate) -> dict:
         name=payload.name.strip(),
         discount_percent=payload.discount_percent,
         priority=priority,
-        is_active=True,
     )
     db.add(company)
     try:
@@ -124,6 +117,8 @@ def create_company(db: Session, payload: CompanyCreate) -> dict:
         db.refresh(company)
     except IntegrityError as exc:
         db.rollback()
+        if _is_priority_conflict(exc):
+            raise _conflict("catalog.priority_duplicate") from exc
         raise _conflict("catalog.conflict.company") from exc
     except SQLAlchemyError:
         db.rollback()
@@ -151,6 +146,8 @@ def update_company(db: Session, company_id: uuid.UUID, payload: CompanyPatch) ->
         db.refresh(company)
     except IntegrityError as exc:
         db.rollback()
+        if _is_priority_conflict(exc):
+            raise _conflict("catalog.priority_duplicate") from exc
         raise _conflict("catalog.conflict.company") from exc
     except SQLAlchemyError:
         db.rollback()
@@ -214,7 +211,6 @@ def create_catalog_item(
         description=payload.description,
         ean=payload.ean,
         netto_price=payload.netto_price,
-        is_active=True,
     )
     db.add(item)
     try:
@@ -281,3 +277,7 @@ def permanently_delete_catalog_item(db: Session, item_id: uuid.UUID) -> None:
     except SQLAlchemyError:
         db.rollback()
         raise
+
+
+def _is_priority_conflict(exc: IntegrityError) -> bool:
+    return "uq_companies_priority" in str(exc.orig) or "companies.priority" in str(exc.orig)

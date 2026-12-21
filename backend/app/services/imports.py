@@ -35,7 +35,7 @@ def commit_import(
     db: Session, company_id, rows: list[ImportCommitRow]
 ) -> dict:
     """Revalidate and apply import rows atomically, reporting row conflicts."""
-    get_company(db, company_id, active_only=True)
+    get_company(db, company_id)
     outcomes: list[ImportPreviewRow] = []
     accepted_eans: dict[str, int] = {}
     seen_line_numbers: set[int] = set()
@@ -93,14 +93,12 @@ def commit_import(
                     description=row.description,
                     ean=row.ean,
                     netto_price=row.netto_price,
-                    is_active=True,
-                )
+                    )
                 db.add(item)
             else:
                 existing.description = row.description
                 existing.ean = row.ean
                 existing.netto_price = row.netto_price
-                existing.is_active = True
 
             db.flush()
             accepted_eans[row.ean] = row.line_number

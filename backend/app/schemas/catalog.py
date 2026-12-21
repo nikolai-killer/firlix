@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 import uuid
+
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 
@@ -36,6 +37,7 @@ class CompanyCreate(_CatalogSchema):
         multiple_of=Decimal("0.01"),
         lt=10_000_000_000,
     )
+
     @field_validator("name", mode="before")
     @classmethod
     def trim_name(cls, value):
@@ -54,6 +56,7 @@ class CompanyPatch(_CatalogSchema):
         multiple_of=Decimal("0.01"),
         lt=10_000_000_000,
     )
+
     @field_validator("name", mode="before")
     @classmethod
     def trim_name(cls, value):
@@ -89,7 +92,6 @@ class CompanyResponse(_CatalogSchema):
     name: str
     discount_percent: Decimal
     priority: Decimal
-    is_active: bool
     item_count: int
     created_at: datetime
     updated_at: datetime
@@ -102,6 +104,5 @@ class CatalogItemResponse(_CatalogSchema):
     description: str
     ean: str
     netto_price: Decimal
-    is_active: bool
     created_at: datetime
     updated_at: datetime

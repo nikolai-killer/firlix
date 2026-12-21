@@ -57,8 +57,6 @@ def process_scan(
                 .join(Company, CatalogItem.company_id == Company.id)
                 .where(
                     CatalogItem.ean == normalized_ean,
-                    CatalogItem.is_active.is_(True),
-                    Company.is_active.is_(True),
                 )
             ).all()
 

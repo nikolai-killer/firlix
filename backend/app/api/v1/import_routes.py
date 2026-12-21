@@ -27,7 +27,7 @@ async def preview_company_import(
     db: Session = Depends(get_db),
     _csrf: None = Depends(require_csrf),
 ):
-    get_company(db, company_id, active_only=True)
+    get_company(db, company_id)
     parsed = parse_import_csv(await file.read())
     rows = []
     for outcome in parsed.rows:

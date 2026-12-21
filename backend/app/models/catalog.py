@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -21,7 +21,6 @@ class Company(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     discount_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
     priority: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
@@ -37,7 +36,7 @@ class CatalogItem(Base):
         CheckConstraint("length(trim(description)) > 0", name="ck_catalog_description_nonblank"),
         CheckConstraint("length(trim(ean)) > 0", name="ck_catalog_ean_nonblank"),
         CheckConstraint("netto_price >= 0", name="ck_catalog_price_nonnegative"),
-        Index("ix_catalog_active_ean", "ean", "is_active"),
+        Index("ix_catalog_ean", "ean"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -46,7 +45,6 @@ class CatalogItem(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     ean: Mapped[str] = mapped_column(String(64), nullable=False)
     netto_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 

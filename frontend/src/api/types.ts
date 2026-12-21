@@ -49,7 +49,6 @@ export interface Company {
   name: string;
   discountPercent: string | number;
   priority: string | number;
-  isActive: boolean;
   itemCount: number;
 }
 
@@ -60,7 +59,6 @@ export interface CatalogItem {
   description: string;
   ean: string;
   nettoPrice: string;
-  isActive: boolean;
 }
 
 export interface ImportValues {
