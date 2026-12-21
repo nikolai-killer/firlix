@@ -92,6 +92,8 @@ describe("CatalogPage", () => {
       "Little Lantern Priority 2",
       "Woodland Press Priority 9",
     ]);
+    const overview = screen.getByRole("region", { name: "Suppliers" });
+    expect(within(overview).queryByText("3", { exact: true })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: /north star books.*priority 1\.5/i }));
     expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");

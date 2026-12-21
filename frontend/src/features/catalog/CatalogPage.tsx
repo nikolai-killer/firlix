@@ -8,6 +8,7 @@ import { CompanyForm } from "./CompanyForm";
 import { deleteCompany, listCompanies, listCompanyItems } from "./catalogApi";
 import { ImportPanel } from "./ImportPanel";
 import { ItemTable } from "./ItemTable";
+import { parseCatalogRoute } from "./catalogRoutes";
 
 interface CatalogPageProps {
   csrfToken: string;
@@ -29,13 +30,8 @@ function nextDefaultPriority(companies: Company[]): string {
 }
 
 function supplierIdFromLocation(): string | null {
-  const match = window.location.pathname.match(/^\/catalog\/suppliers\/([^/]+)\/?$/);
-  if (!match) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
-  }
+  const route = parseCatalogRoute(window.location.pathname);
+  return route?.kind === "supplier-detail" ? route.supplierId : null;
 }
 
 function supplierDetailPath(companyId: string): string {
@@ -309,7 +305,6 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             </div>
             <div className="supplier-overview__actions">
               <Button type="button" onClick={openAddSupplier}>{t("catalog.overview.addSupplier")}</Button>
-              <span className="panel-count">{sortedCompanies.length}</span>
             </div>
           </div>
           {sortedCompanies.length > 0 ? (

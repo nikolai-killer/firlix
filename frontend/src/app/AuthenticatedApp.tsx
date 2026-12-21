@@ -8,6 +8,7 @@ import { useLocale } from "../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../i18n/messageState";
 import { AuthPage } from "../features/auth/AuthPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
+import { parseCatalogRoute } from "../features/catalog/catalogRoutes";
 import { Scanner } from "../features/scanning/Scanner";
 import { playFailureSound } from "../features/scanning/soundPlayer";
 import type { SoundKey } from "../features/scanning/soundOptions";
@@ -26,14 +27,8 @@ interface AuthSessionResponse {
 
 type AuthState = "checking" | "signed-out" | "signed-in" | "failed";
 
-function isCatalogLocation(pathname: string): boolean {
-  return pathname === "/catalog"
-    || pathname === "/catalog/"
-    || /^\/catalog\/suppliers\/[^/]+\/?$/.test(pathname);
-}
-
 function initialViewFromLocation(): WorkspaceView {
-  return isCatalogLocation(window.location.pathname) ? "catalog" : "sessions";
+  return parseCatalogRoute(window.location.pathname) ? "catalog" : "sessions";
 }
 
 function AuthStatusFrame({ children }: { children: ReactNode }) {
@@ -99,7 +94,7 @@ export function AuthenticatedApp() {
 
   useEffect(() => {
     function syncWorkspaceViewWithLocation() {
-      if (isCatalogLocation(window.location.pathname)) {
+      if (parseCatalogRoute(window.location.pathname) !== null) {
         setCurrentView("catalog");
         setShowReview(false);
       } else if (currentView === "catalog") {
@@ -183,7 +178,7 @@ export function AuthenticatedApp() {
   function handleNavigate(view: WorkspaceView) {
     if (view === "catalog" && currentView !== "catalog") {
       if (window.location.pathname !== "/catalog") window.history.pushState(null, "", "/catalog");
-    } else if (view !== "catalog" && isCatalogLocation(window.location.pathname)) {
+    } else if (view !== "catalog" && parseCatalogRoute(window.location.pathname) !== null) {
       window.history.pushState(null, "", "/");
     }
     setCurrentView(view);
