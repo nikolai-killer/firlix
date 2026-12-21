@@ -29,8 +29,13 @@ class _CatalogSchema(BaseModel):
 class CompanyCreate(_CatalogSchema):
     name: str = Field(min_length=1, max_length=200)
     discount_percent: Decimal = Field(alias="discountPercent", ge=0, le=100, allow_inf_nan=False)
-    priority: Decimal = Field(allow_inf_nan=False, gt=-10_000_000_000, lt=10_000_000_000)
-
+    priority: Decimal | None = Field(
+        default=None,
+        allow_inf_nan=False,
+        gt=0,
+        multiple_of=Decimal("0.01"),
+        lt=10_000_000_000,
+    )
     @field_validator("name", mode="before")
     @classmethod
     def trim_name(cls, value):
@@ -43,9 +48,12 @@ class CompanyPatch(_CatalogSchema):
         default=None, alias="discountPercent", ge=0, le=100, allow_inf_nan=False
     )
     priority: Decimal | None = Field(
-        default=None, allow_inf_nan=False, gt=-10_000_000_000, lt=10_000_000_000
+        default=None,
+        allow_inf_nan=False,
+        gt=0,
+        multiple_of=Decimal("0.01"),
+        lt=10_000_000_000,
     )
-
     @field_validator("name", mode="before")
     @classmethod
     def trim_name(cls, value):

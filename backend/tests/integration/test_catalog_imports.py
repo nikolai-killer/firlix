@@ -1,12 +1,15 @@
 from datetime import datetime
 from decimal import Decimal
+import uuid
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import event, select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import sessionmaker
 
 from app.core.auth import require_authenticated_operator, require_csrf
-from app.models import CatalogItem, ScanRecord
+from app.models import CatalogItem, Company, ScanRecord
 from tests.factories import make_catalog_item, make_company, make_inventory_session, make_scan
 
 
@@ -15,8 +18,10 @@ def catalog_api(client):
     from app.api.v1.company_routes import router as company_router
     from app.api.v1.import_routes import router as import_router
     from app.api.v1.item_routes import router as item_router
+    from app.api.v1.item_summary_routes import router as item_summary_router
+    from app.api.v1.scan_routes import router as scan_router
 
-    for router in (company_router, item_router, import_router):
+    for router in (company_router, item_router, item_summary_router, import_router, scan_router):
         for route in router.routes:
             path = f"/api/v1{route.path}"
             if not any(getattr(existing, "path", None) == path for existing in client.app.routes):
@@ -32,10 +37,13 @@ def _mutation_headers(browser_headers):
     return {**browser_headers, "X-CSRF-Token": "test-csrf-token"}
 
 
-def _create_company(api, browser_headers, *, name="Supplier", discount="0", priority="1"):
+def _create_company(api, browser_headers, *, name="Supplier", discount="0", priority=None):
+    payload = {"name": name, "discountPercent": discount}
+    if priority is not None:
+        payload["priority"] = priority
     return api.post(
         "/api/v1/companies",
-        json={"name": name, "discountPercent": discount, "priority": priority},
+        json=payload,
         headers=_mutation_headers(browser_headers),
     )
 
@@ -51,6 +59,9 @@ def test_company_and_item_crud_validates_terms_and_preserves_strings(
     assert invalid_company.status_code == 422
     assert invalid_discount.status_code == 422
     assert nonfinite_priority.status_code == 422
+    for invalid_priority in ("0", "-1", "1.234"):
+        response = _create_company(api, browser_headers, priority=invalid_priority)
+        assert response.status_code == 422
 
     created_company = _create_company(
         api, browser_headers, name="  ACME  ", discount="12.5", priority="0.25"
@@ -63,6 +74,14 @@ def test_company_and_item_crud_validates_terms_and_preserves_strings(
     assert company["isActive"] is True
     assert datetime.fromisoformat(company["createdAt"]).tzinfo is not None
     assert datetime.fromisoformat(company["updatedAt"]).tzinfo is not None
+
+    implicit_priority = _create_company(api, browser_headers, name="Defaulted supplier")
+    assert implicit_priority.status_code == 201
+    assert implicit_priority.json()["priority"] == "1.0000"
+
+    next_implicit_priority = _create_company(api, browser_headers, name="Second defaulted supplier")
+    assert next_implicit_priority.status_code == 201
+    assert next_implicit_priority.json()["priority"] == "2.0000"
 
     created_item = api.post(
         f"/api/v1/companies/{company['id']}/items",
@@ -106,14 +125,15 @@ def test_company_and_item_crud_validates_terms_and_preserves_strings(
         f"/api/v1/companies/{company['id']}/items", headers=browser_headers
     )
     assert listed_companies.status_code == 200
+    assert [row["name"] for row in listed_companies.json()] == ["ACME", "Defaulted supplier", "Second defaulted supplier"]
     assert listed_companies.json()[0]["itemCount"] == 1
     assert [row["id"] for row in listed_items.json()] == [item["id"]]
 
 
 def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, browser_headers):
     api = catalog_api
-    first = _create_company(api, browser_headers, name="First").json()
-    second = _create_company(api, browser_headers, name="Second").json()
+    first = _create_company(api, browser_headers, name="First", priority="1").json()
+    second = _create_company(api, browser_headers, name="Second", priority="2").json()
 
     def add_item(company_id, article, ean):
         return api.post(
@@ -134,6 +154,9 @@ def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, brows
     # EAN uniqueness is scoped to a company, not global.
     assert add_item(second["id"], "0001", "00001").status_code == 201
 
+    duplicate_priority = _create_company(api, browser_headers, name="Third", priority="1")
+    assert duplicate_priority.status_code == 409
+
     patch_company = api.patch(
         f"/api/v1/companies/{first['id']}",
         json={"discountPercent": "100", "priority": "0.5"},
@@ -142,6 +165,13 @@ def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, brows
     assert patch_company.status_code == 200
     assert patch_company.json()["discountPercent"] == "100.00"
     assert patch_company.json()["priority"] == "0.5000"
+
+    duplicate_patch = api.patch(
+        f"/api/v1/companies/{second['id']}",
+        json={"priority": "0.5"},
+        headers=_mutation_headers(browser_headers),
+    )
+    assert duplicate_patch.status_code == 409
 
     patch_item = api.patch(
         f"/api/v1/items/{original.json()['id']}",
@@ -153,7 +183,7 @@ def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, brows
     assert patch_item.json()["nettoPrice"] == "0.00"
 
 
-def test_company_delete_removes_catalog_records_and_linked_scan_history(
+def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts(
     catalog_api, browser_headers, db_session
 ):
     api = catalog_api
@@ -166,47 +196,97 @@ def test_company_delete_removes_catalog_records_and_linked_scan_history(
         ean="0000000042",
         netto_price=Decimal("8.00"),
     )
+    remaining_item = make_catalog_item(
+        db_session,
+        company,
+        article_number="0008",
+        description="Remaining item",
+        ean="0000000099",
+        netto_price=Decimal("5.00"),
+    )
     inventory_session = make_inventory_session(db_session)
-    scan = make_scan(
+    matched_scan = make_scan(
         db_session,
         inventory_session,
         item=item,
         status="matched",
         unit_price=Decimal("7.60"),
     )
+    remaining_scan = make_scan(
+        db_session,
+        inventory_session,
+        item=remaining_item,
+        status="matched",
+        unit_price=Decimal("4.75"),
+    )
     unmatched_scan = make_scan(db_session, inventory_session, status="not_found")
+    ambiguous_scan = make_scan(db_session, inventory_session, status="ambiguous")
     item_id = item.id
-    scan_id = scan.id
+    matched_scan_id = matched_scan.id
+    remaining_scan_id = remaining_scan.id
     unmatched_scan_id = unmatched_scan.id
+    ambiguous_scan_id = ambiguous_scan.id
     db_session.commit()
+
+    summary_before_delete = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/items",
+        headers=browser_headers,
+    )
+    assert summary_before_delete.status_code == 200
+    assert [row["description"] for row in summary_before_delete.json()] == ["Historical item", "Remaining item"]
 
     deleted_item = api.delete(
         f"/api/v1/items/{item.id}", headers=_mutation_headers(browser_headers)
     )
-    assert deleted_item.status_code in (200, 204)
-    assert api.get(
-        f"/api/v1/companies/{company.id}/items", headers=browser_headers
-    ).json() == []
-    management_items = api.get(
-        f"/api/v1/companies/{company.id}/items?include_inactive=true",
-        headers=browser_headers,
-    )
-    assert management_items.status_code == 200
-    assert management_items.json()[0]["isActive"] is False
+    assert deleted_item.status_code == 204
+    assert deleted_item.content == b""
 
-    deleted_company = api.delete(
-        f"/api/v1/companies/{company.id}", headers=_mutation_headers(browser_headers)
+    active_items = api.get(
+        f"/api/v1/companies/{company.id}/items", headers=browser_headers
     )
-    assert deleted_company.status_code == 204
-    assert api.get("/api/v1/companies", headers=browser_headers).json() == []
-    assert api.get(
+    assert active_items.status_code == 200
+    assert [row["description"] for row in active_items.json()] == ["Remaining item"]
+    assert [row["description"] for row in api.get(
         f"/api/v1/companies/{company.id}/items?include_inactive=true",
         headers=browser_headers,
-    ).status_code == 404
+    ).json()] == ["Remaining item"]
+
+    scan_after_delete = api.post(
+        f"/api/v1/sessions/{inventory_session.id}/scans",
+        json={"requestId": str(uuid.uuid4()), "ean": item.ean},
+        headers=_mutation_headers(browser_headers),
+    )
+    assert scan_after_delete.status_code == 200
+    assert scan_after_delete.json()["record"]["status"] == "not_found"
+
     db_session.expire_all()
-    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == scan_id)) is None
     assert db_session.scalar(select(CatalogItem.id).where(CatalogItem.id == item_id)) is None
+    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == matched_scan_id)) is None
+    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == remaining_scan_id)) == remaining_scan_id
     assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == unmatched_scan_id)) == unmatched_scan_id
+    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == ambiguous_scan_id)) == ambiguous_scan_id
+
+    summary_response = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/items", headers=browser_headers
+    )
+    export_response = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/export.csv", headers=browser_headers
+    )
+    activity_response = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/scans", headers=browser_headers
+    )
+
+    assert summary_response.status_code == 200
+    assert [row["description"] for row in summary_response.json()] == ["Remaining item"]
+    assert summary_response.json()[0]["count"] == 1
+    assert export_response.status_code == 200
+    assert "Remaining item" in export_response.text
+    assert "Historical item" not in export_response.text
+    statuses = [entry["status"] for entry in activity_response.json()]
+    assert statuses.count("matched") == 1
+    assert statuses.count("not_found") == 2
+    assert statuses.count("ambiguous") == 1
+    assert statuses[0] == "not_found"
 
 
 def test_import_preview_reports_each_line_and_does_not_write_catalog(

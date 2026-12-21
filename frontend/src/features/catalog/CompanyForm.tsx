@@ -13,18 +13,22 @@ interface CompanyFormProps {
   onSaved: (company: Company, created: boolean) => void;
 }
 
+function titleForCompany(company: Company | null, t: ReturnType<typeof useLocale>["t"]) {
+  return company ? t("catalog.companyForm.existingTitle") : t("catalog.companyForm.newTitle");
+}
+
 export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
   const { locale, t } = useLocale();
   const [name, setName] = useState(company?.name ?? "");
   const [discountPercent, setDiscountPercent] = useState(company ? String(company.discountPercent) : "0");
-  const [priority, setPriority] = useState(company ? String(company.priority) : "0");
+  const [priority, setPriority] = useState(company ? String(company.priority) : "1");
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setName(company?.name ?? "");
     setDiscountPercent(company ? String(company.discountPercent) : "0");
-    setPriority(company ? String(company.priority) : "0");
+    setPriority(company ? String(company.priority) : "1");
     setError(null);
   }, [company?.id, company?.name, company?.discountPercent, company?.priority]);
 
@@ -41,7 +45,7 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
       setError(catalogMessage("catalog.companyForm.error.discount"));
       return;
     }
-    if (!Number.isFinite(order)) {
+    if (!Number.isFinite(order) || order <= 0 || Math.floor(order * 100) !== order * 100) {
       setError(catalogMessage("catalog.companyForm.error.priority"));
       return;
     }
@@ -68,7 +72,7 @@ export function CompanyForm({ company, csrfToken, onSaved }: CompanyFormProps) {
     <section className="panel company-form-panel" aria-labelledby="company-form-heading">
       <div className="panel-heading">
         <div>
-          <h2 id="company-form-heading">{company ? t("catalog.companyForm.existingTitle") : t("catalog.companyForm.newTitle")}</h2>
+          <h2 id="company-form-heading">{titleForCompany(company, t)}</h2>
           <p>{company ? t("catalog.companyForm.existingIntro") : t("catalog.companyForm.newIntro")}</p>
         </div>
       </div>

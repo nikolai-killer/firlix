@@ -10,9 +10,9 @@ let activeLocale: RuntimeLocale = "de";
 
 const clientMessages: Record<RuntimeLocale, Record<ClientMessageKey, string>> = {
   de: {
-    apiConfigurationMissing: "Die API-Adresse ist nicht konfiguriert. Bitte wenden Sie sich an die Anwendungsadministration.",
+    apiConfigurationMissing: "Die API-Adresse ist nicht konfiguriert. Bitte wende Dich an die Anwendungsadministration.",
     apiConfigurationInvalid: "Die konfigurierte API-Adresse ist ungültig.",
-    networkUnavailable: "Der Dienst ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+    networkUnavailable: "Der Dienst ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
     requestFailed: "Die Anfrage ist fehlgeschlagen (Status {status}).",
   },
   en: {

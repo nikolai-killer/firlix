@@ -1,5 +1,11 @@
 # Glossary
 
+## Firlix
+The product name of the inventory-count workspace. It is distinct from the company name Firlefanz.
+
+## Firlefanz
+The company name associated with the Firlix product. It is distinct from a **Supplier**, a business that provides catalog data.
+
 ## Supplier
 A business that provides catalog data for products handled by Firlix. The domain term is **Supplier**; “Company” is a code-level name.
 

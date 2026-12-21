@@ -92,15 +92,14 @@ def test_scan_submission_is_idempotent_and_returns_snapshots_and_summary(
     assert db_session.query(ScanRecord).count() == 1
 
 
-def test_scan_history_and_items_are_session_scoped_for_unmatched_and_ambiguous(
+def test_scan_history_and_items_are_session_scoped_for_unmatched_and_matched(
     private_api, db_session, browser_headers
 ):
     first_session = make_inventory_session(db_session, name="First")
     second_session = make_inventory_session(db_session, name="Second")
-    for supplier in ("Tie one", "Tie two"):
-        company = make_company(db_session, name=supplier, priority=Decimal("1"))
-        make_catalog_item(db_session, company, ean="00042")
-    second_company = make_company(db_session, name="Second session supplier")
+    first_company = make_company(db_session, name="Tie one", priority=Decimal("1"))
+    make_catalog_item(db_session, first_company, ean="00042")
+    second_company = make_company(db_session, name="Second session supplier", priority=Decimal("2"))
     make_catalog_item(db_session, second_company, description="Second session item", ean="00099")
     db_session.commit()
 
@@ -127,11 +126,11 @@ def test_scan_history_and_items_are_session_scoped_for_unmatched_and_ambiguous(
     )
 
     first_entries = first_activity.json()
-    assert {entry["status"] for entry in first_entries} == {"not_found", "ambiguous"}
+    assert {entry["status"] for entry in first_entries} == {"not_found", "matched"}
     assert [(entry["scannedAt"], entry["id"]) for entry in first_entries] == sorted(
         ((entry["scannedAt"], entry["id"]) for entry in first_entries), reverse=True
     )
-    assert first_items.json() == []
+    assert first_items.json()[0]["companyName"] == "Tie one"
     assert len(second_items.json()) == 1
     assert second_items.json()[0]["description"] == "Second session item"
     assert second_items.json()[0]["count"] == 1
