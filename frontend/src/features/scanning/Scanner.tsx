@@ -90,7 +90,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
         } else if (reason instanceof ApiError && reason.status === 503) {
           summary = catalogMessage("scan.error.unavailable", { ean: value });
         } else if (reason instanceof ApiError && reason.status === 0) {
-          summary = catalogMessage("scan.error.unconfirmed", { ean: value });
+          summary = catalogMessage("scan.error.unconfirmed");
         } else {
           summary = catalogMessage("scan.error.generic");
         }
@@ -137,15 +137,17 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
         </FormField>
         <Button type="submit" className="scanner-form__submit">{t("scan.submit")}</Button>
       </form>
-      <div className="scanner-feedback-region">
-        {error ? (
-          <p className="form-alert" role="alert" aria-live="assertive">{displayMessage(locale, error)}</p>
-        ) : pending > 0 ? (
-          <p className="scan-feedback" role="status" aria-live="polite">{t("scan.pending")}</p>
-        ) : feedback ? (
-          <p className={`scan-feedback${feedback.kind === "catalog" && feedback.key === "scan.feedback.notFound" ? " scan-feedback--not-found" : ""}`} role="status" aria-live="polite">{displayMessage(locale, feedback)}</p>
-        ) : null}
-      </div>
+      {(error || pending > 0 || feedback) && (
+        <div className="scanner-feedback-region">
+          {error ? (
+            <p className="form-alert" role="alert" aria-live="assertive">{displayMessage(locale, error)}</p>
+          ) : pending > 0 ? (
+            <p className="scan-feedback" role="status" aria-live="polite">{t("scan.pending")}</p>
+          ) : feedback ? (
+            <p className={`scan-feedback${feedback.kind === "catalog" && feedback.key === "scan.feedback.notFound" ? " scan-feedback--not-found" : ""}`} role="status" aria-live="polite">{displayMessage(locale, feedback)}</p>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }

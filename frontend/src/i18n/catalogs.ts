@@ -51,8 +51,8 @@ export const catalogs = {
     "scan.feedback.matched": "Scan gespeichert. Artikelsumme aktualisiert.",
     "scan.feedback.notFound": "EAN {ean} nicht im Katalog gefunden.",
     "scan.feedback.ambiguous": "EAN {ean}: Mehrere Lieferanten passen; kein Artikel gezählt.",
-    "scan.error.unavailable": "EAN {ean} nicht gespeichert. Nach Wiederherstellung des Dienstes erneut scannen.",
-    "scan.error.unconfirmed": "EAN {ean} nicht bestätigt. Dienst prüfen, bevor erneut gescannt wird.",
+    "scan.error.unavailable": "EAN {ean} nicht gespeichert. Bitte später erneut scannen.",
+    "scan.error.unconfirmed": "Scanversuch fehlgeschlagen. Bitte überprüfe die Internetverbindung.",
     "scan.error.generic": "Unbekannter Fehler. Prüfen Sie Ihre Internetverbindung.",
     "scan.error.laterScans": "Einige Scans wurden nicht gesendet. Prüfen Sie die Verbindung, bevor Sie erneut scannen.",
 
@@ -288,7 +288,7 @@ export const catalogs = {
     "scan.feedback.notFound": "EAN {ean} not found in catalog.",
     "scan.feedback.ambiguous": "EAN {ean}: more than one supplier matches; no item counted.",
     "scan.error.unavailable": "EAN {ean} not saved. Rescan when service returns.",
-    "scan.error.unconfirmed": "EAN {ean} not confirmed. Check service before rescanning.",
+    "scan.error.unconfirmed": "Scan attempt failed. Please check your internet connection.",
     "scan.error.generic": "Unknown error. Check your internet connection.",
     "scan.error.laterScans": "Some scans weren't sent. Check your connection before rescanning.",
 

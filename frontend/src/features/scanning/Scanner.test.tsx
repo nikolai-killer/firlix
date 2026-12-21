@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n/LocaleContext";
 import { Scanner } from "./Scanner";
@@ -61,17 +61,17 @@ describe("Scanner", () => {
     expect(title.closest(".scanner-panel__heading")).toContainElement(screen.getByRole("combobox", { name: "Failure sound" }));
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     expect(screen.queryByText("Scan a code and press Enter. Leading zeroes are kept.")).not.toBeInTheDocument();
-    expect(document.querySelector<HTMLElement>(".scanner-feedback-region")).toBeEmptyDOMElement();
+    expect(document.querySelector(".scanner-feedback-region")).not.toBeInTheDocument();
   });
 
-  it("uses one reserved feedback region while a scan moves from pending to matched", async () => {
+  it("uses a compact feedback region while a scan moves from pending to matched", async () => {
     let finishScan!: (response: Response) => void;
     vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((resolve) => { finishScan = resolve; }));
     const { container } = render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} /></LocaleProvider>);
-    const region = container.querySelector<HTMLElement>(".scanner-feedback-region")!;
 
     enterCode(screen.getByRole("textbox", { name: /scan barcode/i }), "0001234567890");
 
+    const region = container.querySelector<HTMLElement>(".scanner-feedback-region")!;
     expect(region).toHaveTextContent("Saving scans in order…");
     expect(within(region).getAllByRole("status")).toHaveLength(1);
     finishScan(jsonResponse(matched("0001234567890", "one")));
@@ -158,7 +158,7 @@ describe("Scanner", () => {
 
     enterCode(screen.getByRole("textbox", { name: /barcode scannen/i }), "asdf");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/EAN asdf nicht bestätigt/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Scanversuch fehlgeschlagen. Bitte überprüfe die Internetverbindung.");
     expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
   });
 
