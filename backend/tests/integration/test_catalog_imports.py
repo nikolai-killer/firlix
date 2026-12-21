@@ -18,9 +18,10 @@ def catalog_api(client):
     from app.api.v1.company_routes import router as company_router
     from app.api.v1.import_routes import router as import_router
     from app.api.v1.item_routes import router as item_router
+    from app.api.v1.item_summary_routes import router as item_summary_router
     from app.api.v1.scan_routes import router as scan_router
 
-    for router in (company_router, item_router, import_router, scan_router):
+    for router in (company_router, item_router, item_summary_router, import_router, scan_router):
         for route in router.routes:
             path = f"/api/v1{route.path}"
             if not any(getattr(existing, "path", None) == path for existing in client.app.routes):
@@ -219,7 +220,7 @@ def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts
         unit_price=Decimal("4.75"),
     )
     unmatched_scan = make_scan(db_session, inventory_session, status="not_found")
-    ambiguous_scan = make_scan(db_session, inventory_session, status="ambiguous", ean="0000000042")
+    ambiguous_scan = make_scan(db_session, inventory_session, status="ambiguous")
     item_id = item.id
     matched_scan_id = matched_scan.id
     remaining_scan_id = remaining_scan.id
@@ -227,11 +228,19 @@ def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts
     ambiguous_scan_id = ambiguous_scan.id
     db_session.commit()
 
+    summary_before_delete = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/items",
+        headers=browser_headers,
+    )
+    assert summary_before_delete.status_code == 200
+    assert [row["description"] for row in summary_before_delete.json()] == ["Historical item", "Remaining item"]
+
     deleted_item = api.delete(
         f"/api/v1/items/{item.id}", headers=_mutation_headers(browser_headers)
     )
     assert deleted_item.status_code == 204
     assert deleted_item.content == b""
+
     active_items = api.get(
         f"/api/v1/companies/{company.id}/items", headers=browser_headers
     )
@@ -269,6 +278,7 @@ def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts
 
     assert summary_response.status_code == 200
     assert [row["description"] for row in summary_response.json()] == ["Remaining item"]
+    assert summary_response.json()[0]["count"] == 1
     assert export_response.status_code == 200
     assert "Remaining item" in export_response.text
     assert "Historical item" not in export_response.text
