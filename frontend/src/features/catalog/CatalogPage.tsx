@@ -55,6 +55,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const [companiesLoaded, setCompaniesLoaded] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
   const [removingCompany, setRemovingCompany] = useState(false);
+  const [deleteCompanyId, setDeleteCompanyId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<LocalizedMessage | null>(null);
   const [error, setError] = useState<LocalizedMessage | null>(null);
@@ -67,6 +68,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     () => sortedCompanies.find((company) => company.id === selectedCompanyId) ?? null,
     [sortedCompanies, selectedCompanyId],
   );
+  const companyToDelete = companies.find((company) => company.id === deleteCompanyId) ?? null;
   const defaultPriority = useMemo(() => nextDefaultPriority(sortedCompanies), [sortedCompanies]);
 
   useEffect(() => {
@@ -154,10 +156,25 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         : catalogMessage("catalog.error.loadItems")));
   }, [selectedCompanyId]);
 
-  async function deleteSelectedCompany() {
-    const company = selectedCompany;
+  function requestCompanyDeletion(company: Company, trigger: HTMLButtonElement) {
+    deleteTriggerRef.current = trigger;
+    setDeleteCompanyId(company.id);
+    setDeleteError(null);
+    setDeleteDialogOpen(true);
+  }
+
+  function cancelCompanyDeletion() {
+    if (removingCompany) return;
+    setDeleteDialogOpen(false);
+    setDeleteCompanyId(null);
+    setDeleteError(null);
+  }
+
+  async function deletePendingCompany() {
+    const company = companyToDelete;
     if (!company || removingCompany) return;
 
+    const deletingFromDetail = selectedCompanyId === company.id;
     setRemovingCompany(true);
     setDeleteError(null);
     setError(null);
@@ -165,9 +182,12 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     try {
       await deleteCompany(company.id, csrfToken);
       setCompanies((current) => current.filter((item) => item.id !== company.id));
-      window.history.pushState(null, "", "/catalog");
-      setSelectedCompanyId(null);
+      if (deletingFromDetail) {
+        window.history.pushState(null, "", "/catalog");
+        setSelectedCompanyId(null);
+      }
       setDeleteDialogOpen(false);
+      setDeleteCompanyId(null);
       setStatus(catalogMessage("catalog.status.companyDeleted"));
     } catch (reason) {
       setDeleteError(reason instanceof ApiError
@@ -247,11 +267,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             type="button"
             variant="danger"
             disabled={removingCompany}
-            onClick={(event) => {
-              deleteTriggerRef.current = event.currentTarget;
-              setDeleteError(null);
-              setDeleteDialogOpen(true);
-            }}
+            onClick={(event) => requestCompanyDeletion(selectedCompany, event.currentTarget)}
           >
             {t("catalog.companySelect.delete", { name: selectedCompany.name })}
           </Button>
@@ -272,7 +288,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
           {sortedCompanies.length > 0 ? (
             <ul className="supplier-overview__list" aria-label={t("catalog.overview.listLabel")}>
               {sortedCompanies.map((company) => (
-                <li key={company.id}>
+                <li key={company.id} className="supplier-overview__row">
                   <a
                     className="supplier-overview__link"
                     href={supplierDetailPath(company.id)}
@@ -289,6 +305,15 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
                       })}
                     </span>
                   </a>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    className="supplier-overview__delete"
+                    disabled={removingCompany}
+                    onClick={(event) => requestCompanyDeletion(company, event.currentTarget)}
+                  >
+                    {t("catalog.companySelect.delete", { name: company.name })}
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -323,23 +348,23 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         tabIndex={-1}
         onCancel={(event) => {
           event.preventDefault();
-          if (!removingCompany) setDeleteDialogOpen(false);
+          cancelCompanyDeletion();
         }}
         onClick={(event) => {
-          if (event.target === event.currentTarget && !removingCompany) setDeleteDialogOpen(false);
+          if (event.target === event.currentTarget) cancelCompanyDeletion();
         }}
       >
         <div className="confirm-dialog__content">
           <h2 id="delete-company-title">{t("catalog.companySelect.confirmDeleteTitle")}</h2>
           <p id="delete-company-description">
-            {selectedCompany && t("catalog.companySelect.confirmDelete", { name: selectedCompany.name })}
+            {companyToDelete && t("catalog.companySelect.confirmDelete", { name: companyToDelete.name })}
           </p>
           {deleteError && <p className="form-alert" role="alert">{displayMessage(locale, deleteError)}</p>}
           <div className="confirm-dialog__actions">
-            <Button type="button" variant="secondary" disabled={removingCompany} onClick={() => setDeleteDialogOpen(false)}>
+            <Button type="button" variant="secondary" disabled={removingCompany} onClick={cancelCompanyDeletion}>
               {t("catalog.companySelect.cancelDelete")}
             </Button>
-            <Button type="button" variant="danger" disabled={removingCompany} onClick={() => void deleteSelectedCompany()}>
+            <Button type="button" variant="danger" disabled={removingCompany} onClick={() => void deletePendingCompany()}>
               {removingCompany ? t("catalog.companySelect.deleting") : t("catalog.companySelect.confirmDeleteAction")}
             </Button>
           </div>

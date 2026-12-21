@@ -285,6 +285,104 @@ def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts
     assert statuses[0] == "not_found"
 
 
+def test_company_delete_removes_items_and_matched_history_but_retains_unresolved_attempts(
+    catalog_api, browser_headers, db_session
+):
+    api = catalog_api
+    company = make_company(db_session, name="Deleted supplier")
+    deleted_items = [
+        make_catalog_item(
+            db_session,
+            company,
+            article_number=f"A-{index}",
+            description=f"Deleted item {index}",
+            ean=f"00000000000{index}",
+        )
+        for index in (1, 2)
+    ]
+    remaining_company = make_company(db_session, name="Remaining supplier", priority=Decimal("2"))
+    remaining_item = make_catalog_item(
+        db_session,
+        remaining_company,
+        description="Remaining item",
+        ean="0000000000999",
+    )
+    inventory_session = make_inventory_session(db_session)
+    deleted_scans = [
+        make_scan(
+            db_session,
+            inventory_session,
+            item=item,
+            status="matched",
+            unit_price=Decimal("8.00"),
+        )
+        for item in deleted_items
+    ]
+    remaining_scan = make_scan(
+        db_session,
+        inventory_session,
+        item=remaining_item,
+        status="matched",
+        unit_price=Decimal("10.00"),
+    )
+    not_found_scan = make_scan(db_session, inventory_session, status="not_found")
+    ambiguous_scan = make_scan(db_session, inventory_session, status="ambiguous")
+    company_id = company.id
+    deleted_item_ids = [item.id for item in deleted_items]
+    deleted_scan_ids = [scan.id for scan in deleted_scans]
+    remaining_item_id = remaining_item.id
+    remaining_scan_id = remaining_scan.id
+    not_found_scan_id = not_found_scan.id
+    ambiguous_scan_id = ambiguous_scan.id
+    db_session.commit()
+
+    summary_before_delete = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/items",
+        headers=browser_headers,
+    )
+    assert summary_before_delete.status_code == 200
+    assert {row["description"] for row in summary_before_delete.json()} == {
+        "Deleted item 1",
+        "Deleted item 2",
+        "Remaining item",
+    }
+
+    deleted_supplier = api.delete(
+        f"/api/v1/companies/{company_id}",
+        headers=_mutation_headers(browser_headers),
+    )
+    assert deleted_supplier.status_code == 204
+    assert deleted_supplier.content == b""
+
+    listed_suppliers = api.get("/api/v1/companies", headers=browser_headers)
+    assert listed_suppliers.status_code == 200
+    assert [row["name"] for row in listed_suppliers.json()] == ["Remaining supplier"]
+
+    db_session.expire_all()
+    assert db_session.get(Company, company_id) is None
+    assert all(db_session.get(CatalogItem, item_id) is None for item_id in deleted_item_ids)
+    assert db_session.get(CatalogItem, remaining_item_id) is not None
+    assert all(db_session.get(ScanRecord, scan_id) is None for scan_id in deleted_scan_ids)
+    assert db_session.get(ScanRecord, remaining_scan_id) is not None
+    assert db_session.get(ScanRecord, not_found_scan_id) is not None
+    assert db_session.get(ScanRecord, ambiguous_scan_id) is not None
+
+    summary_after_delete = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/items",
+        headers=browser_headers,
+    )
+    scan_history = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/scans",
+        headers=browser_headers,
+    )
+    assert summary_after_delete.status_code == 200
+    assert [row["description"] for row in summary_after_delete.json()] == ["Remaining item"]
+    assert summary_after_delete.json()[0]["count"] == 1
+    assert scan_history.status_code == 200
+    assert {row["status"] for row in scan_history.json()} == {"matched", "not_found", "ambiguous"}
+    assert len(scan_history.json()) == 3
+
+
 def test_import_preview_reports_each_line_and_does_not_write_catalog(
     catalog_api, browser_headers, db_session
 ):
