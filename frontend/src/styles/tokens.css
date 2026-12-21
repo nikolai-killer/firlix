@@ -306,6 +306,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .button:disabled { cursor: not-allowed; opacity: 0.58; }
 
 .stack-form { display: grid; gap: 17px; }
+.company-form__actions { display: flex; flex-wrap: wrap; gap: 9px; }
 .form-field { display: grid; min-width: 0; gap: 6px; }
 .form-field__label { color: var(--color-text); font-size: 14px; font-weight: 620; }
 .form-field__control { min-width: 0; }
@@ -421,6 +422,8 @@ dialog.confirm-dialog {
   box-shadow: 0 18px 60px rgb(13 24 48 / 28%);
 }
 dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filter: blur(2px); }
+dialog.supplier-create-dialog { width: min(calc(100% - 32px), 560px); }
+.supplier-create-dialog .company-form-panel { border: 0; box-shadow: none; }
 .confirm-dialog__content { padding: 24px; }
 .confirm-dialog__content h2 { margin-bottom: 9px; }
 .confirm-dialog__content > p:not(.form-alert) { margin: 0; color: var(--color-text-secondary); }
@@ -430,6 +433,9 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
 .catalog-back-link { display: inline-flex; margin-bottom: 9px; color: var(--color-primary); font-size: 14px; font-weight: 620; text-decoration: none; }
 .catalog-back-link:hover { text-decoration: underline; }
 .supplier-overview { max-width: 980px; }
+.supplier-overview__actions { display: flex; align-items: center; gap: 12px; }
+.supplier-overview__empty { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.supplier-overview__empty .empty-state { flex: 1 1 240px; }
 .supplier-overview__list { margin: 0; padding: 0; list-style: none; }
 .supplier-overview__list li + li { border-top: 1px solid var(--color-border); }
 .supplier-overview__link { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 12px 11px; border-radius: 8px; color: var(--color-text); text-decoration: none; transition: background-color var(--motion-fast); }
@@ -517,6 +523,8 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
   .session-row__actions { width: 100%; justify-content: flex-start; }
   .session-row__actions .button { flex: 1 1 160px; }
   .confirm-dialog__content { padding: 20px; }
+  .supplier-overview .panel-heading { flex-wrap: wrap; }
+  .supplier-overview__actions { margin-left: auto; }
   .confirm-dialog__actions .button { flex: 1 1 120px; }
   .scanner-panel { padding: 18px; }
   .scanner-panel__heading { align-items: flex-start; flex-direction: column; gap: 12px; }

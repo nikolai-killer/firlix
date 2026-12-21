@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../i18n/LocaleContext";
@@ -127,6 +127,118 @@ describe("AuthenticatedApp", () => {
     await user.click(screen.getByRole("link", { name: /back to suppliers/i }));
     expect(window.location.pathname).toBe("/catalog");
     expect(await screen.findByRole("link", { name: /north star books.*priority 1\.5/i })).toBeInTheDocument();
+  });
+
+  it("creates a supplier from the overview and opens its details", async () => {
+    const createdSupplier = {
+      id: "company-new",
+      name: "Riverbank Books",
+      discountPercent: "12",
+      priority: "10",
+      itemCount: 0,
+    };
+    const creationRequests: RequestInit[] = [];
+    const defaultFetch = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/api/v1/companies" && (init?.method ?? "GET").toUpperCase() === "POST") {
+        creationRequests.push(init ?? {});
+        return jsonResponse(createdSupplier);
+      }
+      return defaultFetch!(input, init);
+    });
+
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider initialLocale="en">
+        <ThemeProvider>
+          <AuthenticatedApp />
+        </ThemeProvider>
+      </LocaleProvider>,
+    );
+
+    await user.click((await screen.findAllByRole("button", { name: "Catalog" }))[0]);
+    await user.click(await screen.findByRole("button", { name: "Add supplier" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Add a supplier" });
+    expect(within(dialog).getByRole("textbox", { name: "Supplier name" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("spinbutton", { name: "Discount (%)" })).toHaveValue(0);
+    expect(within(dialog).getByRole("spinbutton", { name: "Priority" })).toHaveValue(10);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(creationRequests).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Add supplier" }));
+    const reopenedDialog = screen.getByRole("dialog", { name: "Add a supplier" });
+    const nameInput = within(reopenedDialog).getByRole("textbox", { name: "Supplier name" });
+    await user.type(nameInput, " ");
+    await user.click(within(reopenedDialog).getByRole("button", { name: "Create supplier" }));
+    expect(within(reopenedDialog).getByRole("alert")).toHaveTextContent("Enter a supplier name.");
+    expect(creationRequests).toHaveLength(0);
+
+    await user.click(reopenedDialog);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(creationRequests).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Add supplier" }));
+    const finalDialog = screen.getByRole("dialog", { name: "Add a supplier" });
+    const finalNameInput = within(finalDialog).getByRole("textbox", { name: "Supplier name" });
+    await user.type(finalNameInput, createdSupplier.name);
+    await user.click(within(finalDialog).getByRole("button", { name: "Create supplier" }));
+
+    expect(await screen.findByRole("textbox", { name: "Supplier name" })).toHaveValue(createdSupplier.name);
+    expect(window.location.pathname).toBe("/catalog/suppliers/company-new");
+    expect(await screen.findByText("Supplier created.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(creationRequests).toHaveLength(1);
+    expect(creationRequests[0].body).toBe(JSON.stringify({ name: createdSupplier.name, discountPercent: "0", priority: "10" }));
+  });
+
+  it("keeps supplier creation labels, validation, and status in German", async () => {
+    const createdSupplier = {
+      id: "company-new-de",
+      name: "Bücherflut",
+      discountPercent: "0",
+      priority: "10",
+      itemCount: 0,
+    };
+    const defaultFetch = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/api/v1/companies" && (init?.method ?? "GET").toUpperCase() === "POST") {
+        return jsonResponse(createdSupplier);
+      }
+      return defaultFetch!(input, init);
+    });
+
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider initialLocale="de">
+        <ThemeProvider>
+          <AuthenticatedApp />
+        </ThemeProvider>
+      </LocaleProvider>,
+    );
+
+    await user.click((await screen.findAllByRole("button", { name: "Katalog" }))[0]);
+    await user.click(await screen.findByRole("button", { name: "Lieferant hinzufügen" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Lieferant hinzufügen" });
+    const nameInput = within(dialog).getByRole("textbox", { name: "Lieferantenname" });
+    expect(within(dialog).getByRole("spinbutton", { name: "Rabatt (%)" })).toHaveValue(0);
+    expect(within(dialog).getByRole("spinbutton", { name: "Priorität" })).toHaveValue(10);
+    await user.type(nameInput, " ");
+    await user.click(within(dialog).getByRole("button", { name: "Lieferant erstellen" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Gib einen Lieferantennamen ein.");
+
+    await user.clear(nameInput);
+    await user.type(nameInput, createdSupplier.name);
+    await user.click(within(dialog).getByRole("button", { name: "Lieferant erstellen" }));
+
+    expect(await screen.findByRole("textbox", { name: "Lieferantenname" })).toHaveValue(createdSupplier.name);
+    expect(window.location.pathname).toBe("/catalog/suppliers/company-new-de");
+    expect(await screen.findByText("Lieferant erstellt.")).toHaveAttribute("role", "status");
   });
 
   it("uses the active session name as the scan heading without subtext", async () => {

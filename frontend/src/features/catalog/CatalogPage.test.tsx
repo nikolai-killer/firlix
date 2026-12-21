@@ -108,14 +108,25 @@ describe("CatalogPage", () => {
     expect(await screen.findByRole("row", { name: /oak shelf tag/i })).toBeInTheDocument();
   });
 
-  it("shows an empty overview when there are no suppliers", async () => {
+  it("shows an empty overview with add actions above the list and in the empty state", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ companies: [] }));
+    const user = userEvent.setup();
 
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
     expect(await screen.findByText("No suppliers yet.")).toBeInTheDocument();
+    const overview = screen.getByRole("region", { name: "Suppliers" });
+    const addSupplierButtons = within(overview).getAllByRole("button", { name: "Add supplier" });
+    expect(addSupplierButtons).toHaveLength(2);
     expect(screen.queryByRole("textbox", { name: /supplier name/i })).not.toBeInTheDocument();
     expect(window.location.pathname).toBe("/catalog");
+
+    await user.click(addSupplierButtons[1]);
+    const dialog = screen.getByRole("dialog", { name: "Add a supplier" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("supports supplier editing, import access, and item removal feedback", async () => {

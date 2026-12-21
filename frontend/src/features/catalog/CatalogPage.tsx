@@ -55,10 +55,12 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const [companiesLoaded, setCompaniesLoaded] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
   const [removingCompany, setRemovingCompany] = useState(false);
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<LocalizedMessage | null>(null);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [status, setStatus] = useState<LocalizedMessage | null>(null);
+  const addDialogRef = useRef<HTMLDialogElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const dialogWasOpen = useRef(false);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
@@ -68,6 +70,22 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     [sortedCompanies, selectedCompanyId],
   );
   const defaultPriority = useMemo(() => nextDefaultPriority(sortedCompanies), [sortedCompanies]);
+
+  useEffect(() => {
+    const dialog = addDialogRef.current;
+    if (!dialog) return;
+
+    if (addDialogOpen) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      dialog.focus();
+    } else if (dialog.open) {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+    }
+  }, [addDialogOpen]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -193,6 +211,12 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     setError(null);
   }
 
+  function openAddSupplier() {
+    setError(null);
+    setStatus(null);
+    setAddDialogOpen(true);
+  }
+
   function openSupplier(companyId: string) {
     window.history.pushState(null, "", supplierDetailPath(companyId));
     setSelectedCompanyId(companyId);
@@ -267,7 +291,10 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
               <h2 id="supplier-overview-heading">{t("catalog.overview.title")}</h2>
               <p>{t("catalog.overview.intro")}</p>
             </div>
-            <span className="panel-count">{sortedCompanies.length}</span>
+            <div className="supplier-overview__actions">
+              <Button type="button" onClick={openAddSupplier}>{t("catalog.overview.addSupplier")}</Button>
+              <span className="panel-count">{sortedCompanies.length}</span>
+            </div>
           </div>
           {sortedCompanies.length > 0 ? (
             <ul className="supplier-overview__list" aria-label={t("catalog.overview.listLabel")}>
@@ -293,7 +320,10 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
               ))}
             </ul>
           ) : (
-            <p className="empty-state">{t("catalog.overview.empty")}</p>
+            <div className="supplier-overview__empty">
+              <p className="empty-state">{t("catalog.overview.empty")}</p>
+              <Button type="button" onClick={openAddSupplier}>{t("catalog.overview.addSupplier")}</Button>
+            </div>
           )}
         </section>
       )}
@@ -314,6 +344,33 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
           {loadingItems && <p className="quiet-message" role="status">{t("catalog.loadingItems")}</p>}
         </>
       )}
+      <dialog
+        ref={addDialogRef}
+        className="confirm-dialog supplier-create-dialog"
+        aria-modal="true"
+        aria-labelledby="company-form-heading"
+        tabIndex={-1}
+        onCancel={(event) => {
+          event.preventDefault();
+          setAddDialogOpen(false);
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setAddDialogOpen(false);
+        }}
+      >
+        {addDialogOpen && (
+          <CompanyForm
+            company={null}
+            csrfToken={csrfToken}
+            defaultPriority={defaultPriority}
+            onSaved={(company, created) => {
+              setAddDialogOpen(false);
+              handleCompanySaved(company, created);
+            }}
+            onCancel={() => setAddDialogOpen(false)}
+          />
+        )}
+      </dialog>
       <dialog
         ref={dialogRef}
         className="confirm-dialog"

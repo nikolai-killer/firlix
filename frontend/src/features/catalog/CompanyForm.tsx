@@ -12,6 +12,7 @@ interface CompanyFormProps {
   csrfToken: string;
   defaultPriority?: string;
   onSaved: (company: Company, created: boolean) => void;
+  onCancel?: () => void;
 }
 
 function isValidPriorityValue(value: string) {
@@ -23,7 +24,7 @@ function isValidPriorityValue(value: string) {
   return fraction.length <= 2;
 }
 
-export function CompanyForm({ company, csrfToken, defaultPriority = "1", onSaved }: CompanyFormProps) {
+export function CompanyForm({ company, csrfToken, defaultPriority = "1", onSaved, onCancel }: CompanyFormProps) {
   const { locale, t } = useLocale();
   const [name, setName] = useState(company?.name ?? "");
   const [discountPercent, setDiscountPercent] = useState(company ? String(company.discountPercent) : "0");
@@ -113,7 +114,14 @@ export function CompanyForm({ company, csrfToken, defaultPriority = "1", onSaved
           </FormField>
         </div>
         {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
-        <Button type="submit" disabled={saving}>{saving ? t("catalog.companyForm.save") : company ? t("catalog.companyForm.save") : t("catalog.companyForm.create")}</Button>
+        {onCancel ? (
+          <div className="company-form__actions">
+            <Button type="submit" disabled={saving}>{saving ? t("catalog.companyForm.save") : t("catalog.companyForm.create")}</Button>
+            <Button type="button" variant="secondary" disabled={saving} onClick={onCancel}>{t("catalog.companyForm.cancel")}</Button>
+          </div>
+        ) : (
+          <Button type="submit" disabled={saving}>{saving ? t("catalog.companyForm.save") : company ? t("catalog.companyForm.save") : t("catalog.companyForm.create")}</Button>
+        )}
       </form>
     </section>
   );
