@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n/LocaleContext";
 import { Scanner } from "./Scanner";
 
@@ -38,7 +38,12 @@ function enterCode(input: HTMLElement, ean: string) {
 }
 
 describe("Scanner", () => {
-  beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it("keeps the panel header concise and renders its accessory there", () => {
     render(
@@ -56,6 +61,23 @@ describe("Scanner", () => {
     expect(title.closest(".scanner-panel__heading")).toContainElement(screen.getByRole("combobox", { name: "Failure sound" }));
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     expect(screen.queryByText("Scan a code and press Enter. Leading zeroes are kept.")).not.toBeInTheDocument();
+    expect(document.querySelector<HTMLElement>(".scanner-feedback-region")).toBeEmptyDOMElement();
+  });
+
+  it("uses one reserved feedback region while a scan moves from pending to matched", async () => {
+    let finishScan!: (response: Response) => void;
+    vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((resolve) => { finishScan = resolve; }));
+    const { container } = render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} /></LocaleProvider>);
+    const region = container.querySelector<HTMLElement>(".scanner-feedback-region")!;
+
+    enterCode(screen.getByRole("textbox", { name: /scan barcode/i }), "0001234567890");
+
+    expect(region).toHaveTextContent("Saving scans in order…");
+    expect(within(region).getAllByRole("status")).toHaveLength(1);
+    finishScan(jsonResponse(matched("0001234567890", "one")));
+    await screen.findByText("Scan saved. Item total updated.");
+    expect(container.querySelector(".scanner-feedback-region")).toBe(region);
+    expect(within(region).getAllByRole("status")).toHaveLength(1);
   });
 
   it("preserves leading zeroes and serializes quick Enter submissions in order", async () => {
@@ -99,7 +121,13 @@ describe("Scanner", () => {
 
     enterCode(input, "000321");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/000321.*not saved.*rescan/i);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/000321.*not saved/i);
+    expect(screen.queryByText("Show error details")).not.toBeInTheDocument();
+    expect(console.error).toHaveBeenCalledWith("Barcode scan submission failed", expect.objectContaining({
+      ean: "000321",
+      unsentEans: [],
+    }));
     expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -113,7 +141,12 @@ describe("Scanner", () => {
     enterCode(input, "000321");
     enterCode(input, "000654");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/000654/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/some scans weren't sent.*check your connection/i);
+    expect(screen.queryByText("Show error details")).not.toBeInTheDocument();
+    expect(console.error).toHaveBeenCalledWith("Barcode scan submission failed", expect.objectContaining({
+      ean: "000321",
+      unsentEans: ["000654"],
+    }));
     expect(onUnsuccessfulScan).toHaveBeenCalledTimes(2);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -125,20 +158,27 @@ describe("Scanner", () => {
 
     enterCode(screen.getByRole("textbox", { name: /barcode scannen/i }), "asdf");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Der Scan für EAN asdf konnte nicht bestätigt werden/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/EAN asdf nicht bestätigt/i);
     expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
   });
 
-  it("also plays the error sound for an unexpected scan error", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(new Response("not-json", {
-      headers: { "Content-Type": "application/json" },
-    }));
+  it("shows a generic error and logs details for unexpected scan failures", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({
+      code: "internal_error",
+      message: "Detailed server failure",
+      details: null,
+    }, 500));
     const onUnsuccessfulScan = vi.fn();
     render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
 
     enterCode(screen.getByRole("textbox", { name: /scan barcode/i }), "asdf");
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown error. Check your internet connection.");
+    expect(screen.queryByText("Detailed server failure")).not.toBeInTheDocument();
+    expect(console.error).toHaveBeenCalledWith("Barcode scan submission failed", expect.objectContaining({
+      ean: "asdf",
+      reason: expect.objectContaining({ message: "Detailed server failure" }),
+    }));
     expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
   });
 
@@ -168,7 +208,7 @@ describe("Scanner", () => {
     render(<LocaleProvider initialLocale="de"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
     enterCode(screen.getByRole("textbox", { name: /barcode scannen/i }), "asdfadf");
 
-    const feedback = await screen.findByText(/EAN asdfadf wurde im Katalog nicht gefunden/i);
+    const feedback = await screen.findByText(/EAN asdfadf nicht im Katalog gefunden/i);
     expect(feedback).toHaveClass("scan-feedback--not-found");
     expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
   });

@@ -351,10 +351,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .scanner-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
 .scanner-form .form-field input { min-height: 52px; font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: 0.025em; }
 .scanner-form__submit { min-width: 110px; min-height: 52px; }
-.scanner-panel__pending, .scan-feedback { margin: 13px 0 0; color: var(--color-text-secondary); font-size: 13px; }
+.scanner-feedback-region { min-height: 2.5rem; margin-top: 8px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.scanner-feedback-region > p { margin: 0; }
 .scan-feedback { color: var(--color-success-text); }
-.scan-feedback--not-found { color: var(--color-danger-text); }
-.scanner-panel .form-alert { margin-top: 12px; }
+.scan-feedback--not-found, .scanner-feedback-region .form-alert { color: var(--color-danger-text); }
+.scanner-feedback-region .form-alert { padding: 0; border: 0; border-radius: 0; background: transparent; font-size: inherit; font-weight: 600; line-height: inherit; }
 .recent-scans { padding: 18px 20px; }
 .recent-scans__list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .scan-entry { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--color-border); }

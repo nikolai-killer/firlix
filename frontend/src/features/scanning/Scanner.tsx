@@ -4,7 +4,7 @@ import type { ItemSummaryRecord, ScanRecord, ScanResponse } from "../../api/type
 import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
 import { useLocale } from "../../i18n/LocaleContext";
-import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
+import { catalogMessage, displayMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { submitScan } from "./scanApi";
 
 interface ScannerProps {
@@ -31,7 +31,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
   const { locale, t } = useLocale();
   const [ean, setEan] = useState("");
   const [feedback, setFeedback] = useState<LocalizedMessage | null>(null);
-  const [error, setError] = useState<LocalizedMessage[]>([]);
+  const [error, setError] = useState<LocalizedMessage | null>(null);
   const [pending, setPending] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
@@ -52,8 +52,8 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
     queuedScansRef.current.set(requestId, value);
     pendingRef.current += 1;
     setPending(pendingRef.current);
-    setError([]);
-    setFeedback(catalogMessage("scan.feedback.pending", { ean: value }));
+    setError(null);
+    setFeedback(null);
     const processScan = async () => {
       try {
         if (generation !== queueGenerationRef.current) return;
@@ -62,12 +62,11 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
         const record = recordFromResponse(result, value);
         onRecordRef.current(record, result.itemSummary);
         if (record.status === "matched") {
-          const description = result.itemSummary?.description ?? record.description ?? t("catalog.itemTable.column.item");
-          setError([]);
-          setFeedback(catalogMessage("scan.feedback.matched", { description }));
+          setError(null);
+          setFeedback(catalogMessage("scan.feedback.matched"));
         } else {
           onUnsuccessfulScanRef.current?.();
-          setError([]);
+          setError(null);
           setFeedback(record.status === "not_found"
             ? catalogMessage("scan.feedback.notFound", { ean: value })
             : catalogMessage("scan.feedback.ambiguous", { ean: value }));
@@ -78,21 +77,24 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
         queuedScansRef.current.clear();
         queueGenerationRef.current += 1;
         notSent.forEach(() => onUnsuccessfulScanRef.current?.());
+        console.error("Barcode scan submission failed", {
+          requestId,
+          ean: value,
+          reason,
+          unsentEans: notSent,
+        });
         setFeedback(null);
-        let messages: LocalizedMessage[];
-        if (reason instanceof ApiError && reason.status === 503) {
-          messages = [catalogMessage("scan.error.unavailable", { ean: value })];
-        } else if (reason instanceof ApiError && reason.status === 0) {
-          messages = [catalogMessage("scan.error.unconfirmed", { ean: value })];
-        } else if (reason instanceof ApiError) {
-          messages = [serverMessage(reason.message, reason.locale, "scan.error.generic", { ean: value })];
-        } else {
-          messages = [catalogMessage("scan.error.generic", { ean: value })];
-        }
+        let summary: LocalizedMessage;
         if (notSent.length > 0) {
-          messages.push(catalogMessage("scan.error.laterScans", { values: notSent.join(", ") }));
+          summary = catalogMessage("scan.error.laterScans");
+        } else if (reason instanceof ApiError && reason.status === 503) {
+          summary = catalogMessage("scan.error.unavailable", { ean: value });
+        } else if (reason instanceof ApiError && reason.status === 0) {
+          summary = catalogMessage("scan.error.unconfirmed", { ean: value });
+        } else {
+          summary = catalogMessage("scan.error.generic");
         }
-        setError(messages);
+        setError(summary);
       } finally {
         pendingRef.current = Math.max(0, pendingRef.current - 1);
         setPending(pendingRef.current);
@@ -135,9 +137,15 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
         </FormField>
         <Button type="submit" className="scanner-form__submit">{t("scan.submit")}</Button>
       </form>
-      {pending > 0 && <p className="scanner-panel__pending" role="status" aria-live="polite">{t("scan.pending")}</p>}
-      {feedback && <p className={`scan-feedback${feedback.kind === "catalog" && feedback.key === "scan.feedback.notFound" ? " scan-feedback--not-found" : ""}`} role="status" aria-live="polite">{displayMessage(locale, feedback)}</p>}
-      {error.length > 0 && <p className="form-alert" role="alert" aria-live="assertive">{error.map((message) => displayMessage(locale, message)).join(" ")}</p>}
+      <div className="scanner-feedback-region">
+        {error ? (
+          <p className="form-alert" role="alert" aria-live="assertive">{displayMessage(locale, error)}</p>
+        ) : pending > 0 ? (
+          <p className="scan-feedback" role="status" aria-live="polite">{t("scan.pending")}</p>
+        ) : feedback ? (
+          <p className={`scan-feedback${feedback.kind === "catalog" && feedback.key === "scan.feedback.notFound" ? " scan-feedback--not-found" : ""}`} role="status" aria-live="polite">{displayMessage(locale, feedback)}</p>
+        ) : null}
+      </div>
     </section>
   );
 }
