@@ -14,6 +14,14 @@ interface CatalogPageProps {
   csrfToken: string;
 }
 
+function sortCompaniesByPriority(companies: Company[]): Company[] {
+  return [...companies].sort((left, right) => {
+    const priorityDelta = Number(left.priority) - Number(right.priority);
+    if (priorityDelta !== 0) return priorityDelta;
+    return left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
+  });
+}
+
 export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const { locale, t } = useLocale();
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -31,9 +39,10 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const companySelectRef = useRef<HTMLSelectElement>(null);
   const focusCompanySelectOnClose = useRef(false);
+  const sortedCompanies = useMemo(() => sortCompaniesByPriority(companies), [companies]);
   const selectedCompany = useMemo(
-    () => companies.find((company) => company.id === selectedCompanyId) ?? null,
-    [companies, selectedCompanyId],
+    () => sortedCompanies.find((company) => company.id === selectedCompanyId) ?? null,
+    [sortedCompanies, selectedCompanyId],
   );
 
   useEffect(() => {
@@ -66,9 +75,9 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     listCompanies()
       .then((result) => {
         if (!active) return;
-        const list = result;
-        setCompanies(list);
-        setSelectedCompanyId(list.find((company) => company.isActive)?.id ?? list[0]?.id ?? null);
+        const ordered = sortCompaniesByPriority(result);
+        setCompanies(ordered);
+        setSelectedCompanyId(ordered.find((company) => company.isActive)?.id ?? ordered[0]?.id ?? null);
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -118,8 +127,8 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     const company = selectedCompany;
     if (!company || removingCompany) return;
 
-    const nextCompany = companies.find((item) => item.id !== company.id && item.isActive)
-      ?? companies.find((item) => item.id !== company.id)
+    const nextCompany = sortedCompanies.find((item) => item.id !== company.id && item.isActive)
+      ?? sortedCompanies.find((item) => item.id !== company.id)
       ?? null;
     setRemovingCompany(true);
     setDeleteError(null);
@@ -143,8 +152,10 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
 
   function handleCompanySaved(company: Company, created: boolean) {
     setCompanies((current) => {
-      const exists = current.some((item) => item.id === company.id);
-      return exists ? current.map((item) => item.id === company.id ? company : item) : [company, ...current];
+      const nextCompanies = current.some((item) => item.id === company.id)
+        ? current.map((item) => item.id === company.id ? company : item)
+        : [company, ...current];
+      return sortCompaniesByPriority(nextCompanies);
     });
     if (created) setSelectedCompanyId(company.id);
     setStatus(catalogMessage(created ? "catalog.status.companyCreated" : "catalog.status.companySaved"));
@@ -173,16 +184,19 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             id="company-select"
             name="company"
             value={selectedCompanyId ?? ""}
-            disabled={loadingCompanies || companies.length === 0}
+            disabled={loadingCompanies || sortedCompanies.length === 0}
             onChange={(event) => {
               setSelectedCompanyId(event.target.value || null);
               setStatus(null);
               setError(null);
             }}
           >
-            {companies.length === 0 && <option value="">{t("catalog.companySelect.empty")}</option>}
-            {companies.map((company) => (
-              <option key={company.id} value={company.id}>{company.name}{company.isActive ? "" : t("catalog.companySelect.inactiveSuffix")}</option>
+            {sortedCompanies.length === 0 && <option value="">{t("catalog.companySelect.empty")}</option>}
+            {sortedCompanies.map((company) => (
+              <option key={company.id} value={company.id}>
+                {company.name}
+                {company.isActive ? "" : t("catalog.companySelect.inactiveSuffix")}
+              </option>
             ))}
           </select>
         </FormField>

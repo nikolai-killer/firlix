@@ -41,6 +41,7 @@ def upgrade() -> None:
         sa.CheckConstraint("length(trim(name)) > 0", name="ck_companies_name_nonblank"),
         sa.CheckConstraint("discount_percent >= 0 AND discount_percent <= 100", name="ck_companies_discount_range"),
         sa.CheckConstraint("priority > -10000000000 AND priority < 10000000000", name="ck_companies_priority_finite"),
+        sa.UniqueConstraint("priority", name="uq_companies_priority"),
     )
 
     op.create_table(

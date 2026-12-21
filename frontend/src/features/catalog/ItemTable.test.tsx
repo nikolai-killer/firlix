@@ -40,7 +40,7 @@ describe("ItemTable", () => {
     const user = userEvent.setup();
     renderItemTable();
 
-    const table = screen.getByRole("table", { name: /items belonging to the selected company/i });
+    const table = screen.getByRole("table", { name: /items belonging to the selected supplier/i });
     expect(within(table).getAllByRole("row")).toHaveLength(11);
     expect(within(table).queryByRole("columnheader", { name: /state/i })).not.toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /item 01/i })).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe("ItemTable", () => {
     const search = screen.getByRole("searchbox", { name: "Search articles" });
     await user.type(search, "00000003");
 
-    const table = screen.getByRole("table", { name: /items belonging to the selected company/i });
+    const table = screen.getByRole("table", { name: /items belonging to the selected supplier/i });
     expect(within(table).getAllByRole("row")).toHaveLength(2);
     expect(within(table).getByRole("row", { name: /item 03/i })).toBeInTheDocument();
     expect(within(table).queryByRole("row", { name: /item 11/i })).not.toBeInTheDocument();

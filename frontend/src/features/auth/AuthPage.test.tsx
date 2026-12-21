@@ -22,6 +22,7 @@ describe("AuthPage", () => {
 
     expect(screen.getByRole("img", { name: "Firlix" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Firlix" }).querySelector("img")).toHaveAttribute("src", "/Logo.png");
+    expect(screen.getByRole("img", { name: "Firlefanz company logo" })).toHaveAttribute("src", "/firlefanz.gif");
     expect(screen.getByText("Firlix")).toBeInTheDocument();
     expect(screen.queryByText("Inventory")).not.toBeInTheDocument();
   });

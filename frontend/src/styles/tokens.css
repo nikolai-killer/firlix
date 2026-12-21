@@ -161,11 +161,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .nav-mark--sessions::after { position: absolute; top: 1px; left: 4px; width: 6px; height: 4px; border: 1.5px solid currentColor; border-bottom: 0; border-radius: 2px 2px 0 0; content: ""; }
 .nav-mark--catalog::before { position: absolute; inset: 2px; border: 1.6px solid currentColor; border-radius: 4px; content: ""; }
 .nav-mark--catalog::after { position: absolute; top: 8px; left: 2px; width: 12px; border-top: 1.5px solid currentColor; transform: rotate(-28deg); content: ""; }
-.app-rail__footnote { display: flex; align-items: center; gap: 9px; margin-top: auto; padding: 13px 9px 0; color: var(--color-text-muted); font-size: 12px; }
+.app-rail__footer { display: grid; gap: 10px; margin-top: auto; }
+.app-rail__company-link { display: flex; align-items: center; justify-content: center; justify-self: center; width: min(100%, 144px); padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; cursor: pointer; }
+.app-rail__company-link:hover { background: var(--color-surface-muted); }
+.company-logo { display: block; max-width: 100%; height: auto; }
+.app-rail__company-link .company-logo { width: 100%; }
+.app-rail__footnote { display: flex; align-items: center; gap: 9px; padding: 0 9px; color: var(--color-text-muted); font-size: 12px; }
 .app-rail__indicator { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; }
 .app-rail__indicator--checking { background: var(--color-text-muted); box-shadow: 0 0 0 3px var(--color-border); }
 .app-rail__indicator--connected { background: #5b9b70; box-shadow: 0 0 0 3px var(--color-success-bg); }
 .app-rail__indicator--disconnected { background: var(--color-danger-text); box-shadow: 0 0 0 3px var(--color-danger-bg); }
+@media (max-height: 560px) and (min-width: 851px) {
+  .app-rail__company-link { width: min(100%, 108px); }
+  .app-rail__footer { gap: 7px; }
+}
 .app-main-column { min-width: 0; }
 .topbar {
   position: sticky;
@@ -453,7 +462,8 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
 
 .auth-page { display: grid; min-height: 100vh; place-items: center; padding: 32px 18px; }
 .auth-panel { width: min(100%, 440px); padding: clamp(24px, 4vw, 38px); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface); box-shadow: var(--shadow-panel); }
-.auth-panel .brand-lockup { margin-bottom: 31px; }
+.auth-panel .brand-lockup { margin-bottom: 14px; }
+.auth-panel__company-logo { width: min(100%, 116px); margin-bottom: 24px; }
 .auth-panel h1 { margin-bottom: 9px; }
 .auth-panel__intro { margin-bottom: 25px; color: var(--color-text-secondary); }
 .auth-panel__footnote { margin: 23px 0 0; padding-top: 15px; border-top: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 12px; }
@@ -471,7 +481,7 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
   .app-rail { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: space-between; min-height: 66px; height: auto; padding: 12px 22px; border-right: 0; border-bottom: 1px solid var(--color-border); }
   .primary-nav { display: flex; gap: 5px; margin: 0; }
   .primary-nav__item { width: auto; min-height: 42px; padding: 0 11px; }
-  .app-rail__footnote { display: none; }
+  .app-rail__footer { display: none; }
   .topbar { position: relative; }
   .workspace-main { min-height: calc(100vh - 134px); }
   .scan-layout { grid-template-columns: minmax(0, 1fr); }

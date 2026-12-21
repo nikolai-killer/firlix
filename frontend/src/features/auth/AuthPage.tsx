@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, apiRequest, setCsrfToken } from "../../api/client";
 import { BrandLockup } from "../../components/BrandLockup";
+import { CompanyLogo } from "../../components/CompanyLogo";
 import { Button } from "../../components/Button";
 import { LanguageSwitch } from "../../components/LanguageSwitch";
 import { ThemeToggle } from "../../components/ThemeToggle";
@@ -58,6 +59,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
       </div>
       <section className="auth-panel" aria-labelledby="signin-title">
         <BrandLockup />
+        <CompanyLogo className="auth-panel__company-logo" alt={t("brand.firlefanz.alt")} />
         <h1 id="signin-title">{t("auth.signIn.title")}</h1>
         <p className="auth-panel__intro">{t("auth.signIn.intro")}</p>
         <form className="stack-form" onSubmit={signIn}>

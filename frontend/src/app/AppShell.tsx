@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Button } from "../components/Button";
 import { BrandLockup } from "../components/BrandLockup";
+import { CompanyLogo } from "../components/CompanyLogo";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useLocale } from "../i18n/LocaleContext";
@@ -51,9 +52,19 @@ export function AppShell({
             </button>
           ))}
         </nav>
-        <div className="app-rail__footnote">
-          <span className={`app-rail__indicator app-rail__indicator--${connectionStatus}`} aria-hidden="true" />
-          <span role="status" aria-live="polite">{t(`shell.connection.${connectionStatus}`)}</span>
+        <div className="app-rail__footer">
+          <button
+            aria-label={t("shell.companyLogo.home")}
+            className="app-rail__company-link"
+            onClick={() => onNavigate("sessions")}
+            type="button"
+          >
+            <CompanyLogo alt="" />
+          </button>
+          <div className="app-rail__footnote">
+            <span className={`app-rail__indicator app-rail__indicator--${connectionStatus}`} aria-hidden="true" />
+            <span role="status" aria-live="polite">{t(`shell.connection.${connectionStatus}`)}</span>
+          </div>
         </div>
       </aside>
       <div className="app-main-column">

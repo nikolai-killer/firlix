@@ -82,7 +82,7 @@ describe("locale-aware API requests", () => {
     setRuntimeLocale("de");
     vi.mocked(fetch).mockRejectedValueOnce(new Error("browser-generated text"));
     await expect(apiBlob("/export")).rejects.toMatchObject({
-      message: "Der Dienst ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+      message: "Der Dienst ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
     });
   });
 });

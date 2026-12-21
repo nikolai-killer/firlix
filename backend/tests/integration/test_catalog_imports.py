@@ -2,11 +2,13 @@ from datetime import datetime
 from decimal import Decimal
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import event, select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import sessionmaker
 
 from app.core.auth import require_authenticated_operator, require_csrf
-from app.models import CatalogItem, ScanRecord
+from app.models import CatalogItem, Company, ScanRecord
 from tests.factories import make_catalog_item, make_company, make_inventory_session, make_scan
 
 
@@ -32,10 +34,13 @@ def _mutation_headers(browser_headers):
     return {**browser_headers, "X-CSRF-Token": "test-csrf-token"}
 
 
-def _create_company(api, browser_headers, *, name="Supplier", discount="0", priority="1"):
+def _create_company(api, browser_headers, *, name="Supplier", discount="0", priority=None):
+    payload = {"name": name, "discountPercent": discount}
+    if priority is not None:
+        payload["priority"] = priority
     return api.post(
         "/api/v1/companies",
-        json={"name": name, "discountPercent": discount, "priority": priority},
+        json=payload,
         headers=_mutation_headers(browser_headers),
     )
 
@@ -51,6 +56,9 @@ def test_company_and_item_crud_validates_terms_and_preserves_strings(
     assert invalid_company.status_code == 422
     assert invalid_discount.status_code == 422
     assert nonfinite_priority.status_code == 422
+    for invalid_priority in ("0", "-1", "1.234"):
+        response = _create_company(api, browser_headers, priority=invalid_priority)
+        assert response.status_code == 422
 
     created_company = _create_company(
         api, browser_headers, name="  ACME  ", discount="12.5", priority="0.25"
@@ -63,6 +71,14 @@ def test_company_and_item_crud_validates_terms_and_preserves_strings(
     assert company["isActive"] is True
     assert datetime.fromisoformat(company["createdAt"]).tzinfo is not None
     assert datetime.fromisoformat(company["updatedAt"]).tzinfo is not None
+
+    implicit_priority = _create_company(api, browser_headers, name="Defaulted supplier")
+    assert implicit_priority.status_code == 201
+    assert implicit_priority.json()["priority"] == "1.0000"
+
+    next_implicit_priority = _create_company(api, browser_headers, name="Second defaulted supplier")
+    assert next_implicit_priority.status_code == 201
+    assert next_implicit_priority.json()["priority"] == "2.0000"
 
     created_item = api.post(
         f"/api/v1/companies/{company['id']}/items",
@@ -106,14 +122,15 @@ def test_company_and_item_crud_validates_terms_and_preserves_strings(
         f"/api/v1/companies/{company['id']}/items", headers=browser_headers
     )
     assert listed_companies.status_code == 200
+    assert [row["name"] for row in listed_companies.json()] == ["ACME", "Defaulted supplier", "Second defaulted supplier"]
     assert listed_companies.json()[0]["itemCount"] == 1
     assert [row["id"] for row in listed_items.json()] == [item["id"]]
 
 
 def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, browser_headers):
     api = catalog_api
-    first = _create_company(api, browser_headers, name="First").json()
-    second = _create_company(api, browser_headers, name="Second").json()
+    first = _create_company(api, browser_headers, name="First", priority="1").json()
+    second = _create_company(api, browser_headers, name="Second", priority="2").json()
 
     def add_item(company_id, article, ean):
         return api.post(
@@ -134,6 +151,9 @@ def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, brows
     # EAN uniqueness is scoped to a company, not global.
     assert add_item(second["id"], "0001", "00001").status_code == 201
 
+    duplicate_priority = _create_company(api, browser_headers, name="Third", priority="1")
+    assert duplicate_priority.status_code == 409
+
     patch_company = api.patch(
         f"/api/v1/companies/{first['id']}",
         json={"discountPercent": "100", "priority": "0.5"},
@@ -142,6 +162,13 @@ def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, brows
     assert patch_company.status_code == 200
     assert patch_company.json()["discountPercent"] == "100.00"
     assert patch_company.json()["priority"] == "0.5000"
+
+    duplicate_patch = api.patch(
+        f"/api/v1/companies/{second['id']}",
+        json={"priority": "0.5"},
+        headers=_mutation_headers(browser_headers),
+    )
+    assert duplicate_patch.status_code == 409
 
     patch_item = api.patch(
         f"/api/v1/items/{original.json()['id']}",

@@ -158,7 +158,7 @@ describe("Scanner", () => {
 
     enterCode(screen.getByRole("textbox", { name: /barcode scannen/i }), "asdf");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Scanversuch fehlgeschlagen. Bitte überprüfe die Internetverbindung.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Scanversuch fehlgeschlagen. Bitte überprüfe Deine Internetverbindung.");
     expect(onUnsuccessfulScan).toHaveBeenCalledTimes(1);
   });
 
