@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ApiError } from "../../api/client";
 import type { CatalogItem, Company } from "../../api/types";
 import { Button } from "../../components/Button";
-import { FormField } from "../../components/FormField";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { CompanyForm } from "./CompanyForm";
@@ -29,12 +28,31 @@ function nextDefaultPriority(companies: Company[]): string {
   return String(Math.floor(highestPriority) + 1);
 }
 
+function supplierIdFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/catalog\/suppliers\/([^/]+)\/?$/);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+function supplierDetailPath(companyId: string): string {
+  return `/catalog/suppliers/${encodeURIComponent(companyId)}`;
+}
+
+function isUnmodifiedClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+}
+
 export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const { locale, t } = useLocale();
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(() => supplierIdFromLocation());
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [loadingCompanies, setLoadingCompanies] = useState(true);
+  const [companiesLoaded, setCompaniesLoaded] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
   const [removingCompany, setRemovingCompany] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -44,8 +62,6 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const dialogWasOpen = useRef(false);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
-  const companySelectRef = useRef<HTMLSelectElement>(null);
-  const focusCompanySelectOnClose = useRef(false);
   const sortedCompanies = useMemo(() => sortCompaniesByPriority(companies), [companies]);
   const selectedCompany = useMemo(
     () => sortedCompanies.find((company) => company.id === selectedCompanyId) ?? null,
@@ -66,17 +82,22 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     } else if (dialog.open) {
       if (typeof dialog.close === "function") dialog.close();
       else dialog.removeAttribute("open");
-      if (dialogWasOpen.current) {
-        if (focusCompanySelectOnClose.current) {
-          focusCompanySelectOnClose.current = false;
-          companySelectRef.current?.focus();
-        } else if (deleteTriggerRef.current?.isConnected) {
-          deleteTriggerRef.current.focus();
-        }
+      if (dialogWasOpen.current && deleteTriggerRef.current?.isConnected) {
+        deleteTriggerRef.current.focus();
       }
     }
     dialogWasOpen.current = deleteDialogOpen;
   }, [deleteDialogOpen]);
+
+  useEffect(() => {
+    function restoreSupplierFromHistory() {
+      setSelectedCompanyId(supplierIdFromLocation());
+      setStatus(null);
+      setError(null);
+    }
+    window.addEventListener("popstate", restoreSupplierFromHistory);
+    return () => window.removeEventListener("popstate", restoreSupplierFromHistory);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -85,7 +106,8 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         if (!active) return;
         const ordered = sortCompaniesByPriority(result);
         setCompanies(ordered);
-        setSelectedCompanyId(ordered[0]?.id ?? null);
+        setCompaniesLoaded(true);
+        setSelectedCompanyId(supplierIdFromLocation());
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -101,12 +123,13 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
 
   useEffect(() => {
     let active = true;
-    if (!selectedCompanyId) {
+    if (!selectedCompany) {
       setItems([]);
+      setLoadingItems(false);
       return () => { active = false; };
     }
     setLoadingItems(true);
-    listCompanyItems(selectedCompanyId)
+    listCompanyItems(selectedCompany.id)
       .then((result) => {
         if (active) setItems(result);
       })
@@ -120,7 +143,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         if (active) setLoadingItems(false);
       });
     return () => { active = false; };
-  }, [selectedCompanyId]);
+  }, [selectedCompanyId, selectedCompany?.id]);
 
   const reloadItems = useCallback(() => {
     if (!selectedCompanyId) return;
@@ -135,8 +158,6 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     const company = selectedCompany;
     if (!company || removingCompany) return;
 
-    const nextCompany = sortedCompanies.find((item) => item.id !== company.id)
-      ?? null;
     setRemovingCompany(true);
     setDeleteError(null);
     setError(null);
@@ -144,8 +165,8 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     try {
       await deleteCompany(company.id, csrfToken);
       setCompanies((current) => current.filter((item) => item.id !== company.id));
-      setSelectedCompanyId((current) => current === company.id ? nextCompany?.id ?? null : current);
-      focusCompanySelectOnClose.current = true;
+      window.history.pushState(null, "", "/catalog");
+      setSelectedCompanyId(null);
       setDeleteDialogOpen(false);
       setStatus(catalogMessage("catalog.status.companyDeleted"));
     } catch (reason) {
@@ -164,9 +185,26 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         : [company, ...current];
       return sortCompaniesByPriority(nextCompanies);
     });
-    if (created) setSelectedCompanyId(company.id);
+    if (created) {
+      window.history.pushState(null, "", supplierDetailPath(company.id));
+      setSelectedCompanyId(company.id);
+    }
     setStatus(catalogMessage(created ? "catalog.status.companyCreated" : "catalog.status.companySaved"));
     setError(null);
+  }
+
+  function openSupplier(companyId: string) {
+    window.history.pushState(null, "", supplierDetailPath(companyId));
+    setSelectedCompanyId(companyId);
+    setError(null);
+    setStatus(null);
+  }
+
+  function showSupplierOverview() {
+    window.history.pushState(null, "", "/catalog");
+    setSelectedCompanyId(null);
+    setError(null);
+    setStatus(null);
   }
 
   function showStatus(message: LocalizedMessage) {
@@ -174,38 +212,36 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     setError(null);
   }
 
+  const isDetailRequest = selectedCompanyId !== null;
+  const unavailableSupplier = isDetailRequest && companiesLoaded && !selectedCompany;
+
   return (
     <div className="catalog-page">
-      <header className="page-heading">
+      <header className={`page-heading${selectedCompany ? " page-heading--with-action" : ""}`}>
         <div>
-          <h1>{t("catalog.page.title")}</h1>
-          <p>{t("catalog.page.intro")}</p>
+          {isDetailRequest && (
+            <a
+              className="catalog-back-link"
+              href="/catalog"
+              onClick={(event) => {
+                if (!isUnmodifiedClick(event)) return;
+                event.preventDefault();
+                showSupplierOverview();
+              }}
+            >
+              {t("catalog.detail.back")}
+            </a>
+          )}
+          <h1>
+            {selectedCompany?.name
+              ?? (unavailableSupplier ? t("catalog.detail.unavailable.title") : t("catalog.page.title"))}
+          </h1>
+          {selectedCompany
+            ? null
+            : unavailableSupplier
+              ? <p>{t("catalog.detail.unavailable.description")}</p>
+              : !isDetailRequest && <p>{t("catalog.page.intro")}</p>}
         </div>
-      </header>
-      {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
-      {status && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, status)}</p>}
-      <div className="catalog-company-picker panel">
-        <FormField id="company-select" label={t("catalog.companySelect.label")}>
-          <select
-            ref={companySelectRef}
-            id="company-select"
-            name="company"
-            value={selectedCompanyId ?? ""}
-            disabled={loadingCompanies || sortedCompanies.length === 0}
-            onChange={(event) => {
-              setSelectedCompanyId(event.target.value || null);
-              setStatus(null);
-              setError(null);
-            }}
-          >
-            {sortedCompanies.length === 0 && <option value="">{t("catalog.companySelect.empty")}</option>}
-            {sortedCompanies.map((company) => (
-              <option key={company.id} value={company.id}>
-                {company.name}
-              </option>
-            ))}
-          </select>
-        </FormField>
         {selectedCompany && (
           <Button
             type="button"
@@ -220,21 +256,64 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             {t("catalog.companySelect.delete", { name: selectedCompany.name })}
           </Button>
         )}
-      </div>
+      </header>
+      {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
+      {status && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, status)}</p>}
       {loadingCompanies && <p className="quiet-message" role="status">{t("catalog.loadingCompanies")}</p>}
-      <div className="catalog-management-grid">
-        <CompanyForm company={selectedCompany} csrfToken={csrfToken} defaultPriority={defaultPriority} onSaved={handleCompanySaved} />
-        <ImportPanel companyId={selectedCompany ? selectedCompany.id : null} csrfToken={csrfToken} onCommitted={reloadItems} />
-      </div>
-      <ItemTable
-        companyId={selectedCompany ? selectedCompany.id : null}
-        items={items}
-        csrfToken={csrfToken}
-        onReload={reloadItems}
-        onItemRemoved={(itemId) => setItems((current) => current.filter((item) => item.id !== itemId))}
-        onStatus={showStatus}
-      />
-      {loadingItems && <p className="quiet-message" role="status">{t("catalog.loadingItems")}</p>}
+      {!isDetailRequest && companiesLoaded && (
+        <section className="supplier-overview panel" aria-labelledby="supplier-overview-heading">
+          <div className="panel-heading">
+            <div>
+              <h2 id="supplier-overview-heading">{t("catalog.overview.title")}</h2>
+              <p>{t("catalog.overview.intro")}</p>
+            </div>
+            <span className="panel-count">{sortedCompanies.length}</span>
+          </div>
+          {sortedCompanies.length > 0 ? (
+            <ul className="supplier-overview__list" aria-label={t("catalog.overview.listLabel")}>
+              {sortedCompanies.map((company) => (
+                <li key={company.id}>
+                  <a
+                    className="supplier-overview__link"
+                    href={supplierDetailPath(company.id)}
+                    onClick={(event) => {
+                      if (!isUnmodifiedClick(event)) return;
+                      event.preventDefault();
+                      openSupplier(company.id);
+                    }}
+                  >
+                    <span className="supplier-overview__name">{company.name}</span>{" "}
+                    <span className="supplier-overview__priority">
+                      {t("catalog.overview.priority", {
+                        priority: new Intl.NumberFormat(locale).format(Number(company.priority)),
+                      })}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty-state">{t("catalog.overview.empty")}</p>
+          )}
+        </section>
+      )}
+      {selectedCompany && (
+        <>
+          <div className="catalog-management-grid">
+            <CompanyForm company={selectedCompany} csrfToken={csrfToken} defaultPriority={defaultPriority} onSaved={handleCompanySaved} />
+            <ImportPanel companyId={selectedCompany.id} csrfToken={csrfToken} onCommitted={reloadItems} />
+          </div>
+          <ItemTable
+            companyId={selectedCompany.id}
+            items={items}
+            csrfToken={csrfToken}
+            onReload={reloadItems}
+            onItemRemoved={(itemId) => setItems((current) => current.filter((item) => item.id !== itemId))}
+            onStatus={showStatus}
+          />
+          {loadingItems && <p className="quiet-message" role="status">{t("catalog.loadingItems")}</p>}
+        </>
+      )}
       <dialog
         ref={dialogRef}
         className="confirm-dialog"

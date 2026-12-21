@@ -26,6 +26,16 @@ interface AuthSessionResponse {
 
 type AuthState = "checking" | "signed-out" | "signed-in" | "failed";
 
+function isCatalogLocation(pathname: string): boolean {
+  return pathname === "/catalog"
+    || pathname === "/catalog/"
+    || /^\/catalog\/suppliers\/[^/]+\/?$/.test(pathname);
+}
+
+function initialViewFromLocation(): WorkspaceView {
+  return isCatalogLocation(window.location.pathname) ? "catalog" : "sessions";
+}
+
 function AuthStatusFrame({ children }: { children: ReactNode }) {
   return (
     <main className="auth-page auth-page--status" id="main-content" tabIndex={-1}>
@@ -58,7 +68,7 @@ export function AuthenticatedApp() {
     setToken(token);
     setConnectionStatus("connected");
     setAuthState("signed-in");
-    setCurrentView("sessions");
+    setCurrentView(initialViewFromLocation());
     setShowReview(false);
   }, []);
 
@@ -86,6 +96,20 @@ export function AuthenticatedApp() {
       });
     return () => { active = false; };
   }, [acceptAuthenticatedState]);
+
+  useEffect(() => {
+    function syncWorkspaceViewWithLocation() {
+      if (isCatalogLocation(window.location.pathname)) {
+        setCurrentView("catalog");
+        setShowReview(false);
+      } else if (currentView === "catalog") {
+        setCurrentView("sessions");
+        setShowReview(false);
+      }
+    }
+    window.addEventListener("popstate", syncWorkspaceViewWithLocation);
+    return () => window.removeEventListener("popstate", syncWorkspaceViewWithLocation);
+  }, [currentView]);
 
   useEffect(() => {
     if (authState !== "signed-in") return;
@@ -157,6 +181,11 @@ export function AuthenticatedApp() {
   }
 
   function handleNavigate(view: WorkspaceView) {
+    if (view === "catalog" && currentView !== "catalog") {
+      if (window.location.pathname !== "/catalog") window.history.pushState(null, "", "/catalog");
+    } else if (view !== "catalog" && isCatalogLocation(window.location.pathname)) {
+      window.history.pushState(null, "", "/");
+    }
     setCurrentView(view);
     if (view === "sessions") setShowReview(false);
     if (view === "scan" && !activeSession) setShowReview(false);
