@@ -16,7 +16,7 @@ COPY alembic ./alembic
 
 RUN uv sync --frozen --no-dev --no-install-project \
     && groupadd --system --gid 10001 firlix \
-    && useradd --system --uid 10001 --gid firlix --no-create-home firlix
+    && useradd --system --uid 10001 --gid firlix -K SYS_UID_MAX=10001 --no-create-home firlix
 
 USER 10001:10001
 
