@@ -356,10 +356,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .scan-feedback { color: var(--color-success-text); }
 .scan-feedback--not-found { color: var(--color-danger-text); }
 .scanner-panel .form-alert { margin-top: 12px; }
-.session-totals { padding: 18px 20px; }
-.session-totals h2 { margin-bottom: 13px; }
-.session-totals__row { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 13px; }
-.session-totals__row strong { color: var(--color-text); font-size: 17px; font-variant-numeric: tabular-nums; }
 .recent-scans { padding: 18px 20px; }
 .recent-scans__list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .scan-entry { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--color-border); }
@@ -370,6 +366,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .scan-entry__count { width: fit-content; padding: 2px 7px; border-radius: 999px; background: var(--color-surface-muted); color: var(--color-text-secondary); font-size: 11px; font-weight: 650; }
 .scan-entry__detail, .scan-entry__time { color: var(--color-text-muted); font-size: 12px; }
 .scan-entry__time { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.scan-entry__quantity { flex: 0 0 auto; color: var(--color-text-secondary); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .scan-entry--not_found .scan-entry__result, .scan-entry--ambiguous .scan-entry__result { color: var(--color-danger-text); }
 
 .table-wrap { width: 100%; min-width: 0; }
@@ -479,7 +476,7 @@ dialog.confirm-dialog::backdrop { background: rgb(18 29 48 / 48%); backdrop-filt
   .topbar { position: relative; }
   .workspace-main { min-height: calc(100vh - 134px); }
   .scan-layout { grid-template-columns: minmax(0, 1fr); }
-  .scan-layout__aside { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .scan-layout__aside { grid-template-columns: minmax(0, 1fr); align-items: start; }
   .sound-setting { grid-column: 1 / -1; }
   .catalog-management-grid { grid-template-columns: minmax(0, 1fr); }
 }

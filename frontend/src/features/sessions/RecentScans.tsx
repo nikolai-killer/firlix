@@ -36,12 +36,11 @@ function scanLabel(record: ScanRecord, t: ReturnType<typeof useLocale>["t"]): st
   return record.status === "not_found" ? t("sessions.recentScans.notFound") : t("sessions.recentScans.ambiguous");
 }
 
-function scanDetail(record: ScanRecord, t: ReturnType<typeof useLocale>["t"]): string {
+function scanDetail(record: ScanRecord, t: ReturnType<typeof useLocale>["t"]): string | undefined {
   if (record.status === "matched") {
-    const company = record.itemSummary?.companyName ?? record.companyName;
-    return company ? t("sessions.recentScans.matchedWithCompany", { company }) : t("sessions.recentScans.matched");
+    return record.itemSummary?.companyName ?? record.companyName;
   }
-  if (record.status === "not_found") return t("sessions.recentScans.noCatalogMatch");
+  if (record.status === "not_found") return undefined;
   return t("sessions.recentScans.moreThanOne");
 }
 
@@ -61,21 +60,28 @@ export function RecentScans({ records }: RecentScansProps) {
         <p className="empty-state">{t("sessions.recentScans.empty")}</p>
       ) : (
         <ol className="recent-scans__list">
-          {groups.map(({ record, count }) => (
-            <li className={`scan-entry scan-entry--${record.status}`} key={record.id}>
-              <div className="scan-entry__main">
-                <span className="scan-entry__ean number-text">{record.ean}</span>
-                <span className="scan-entry__result">{scanLabel(record, t)}</span>
-                {count > 1 && (
-                  <span className="scan-entry__count">
-                    {t("sessions.recentScans.count.other", { count: formatNumber(count) })}
-                  </span>
+          {groups.map(({ record, count }) => {
+            const detail = scanDetail(record, t);
+            return (
+              <li className={`scan-entry scan-entry--${record.status}`} key={record.id}>
+                <div className="scan-entry__main">
+                  <span className="scan-entry__ean number-text">{record.ean}</span>
+                  <span className="scan-entry__result">{scanLabel(record, t)}</span>
+                  {record.status !== "matched" && count > 1 && (
+                    <span className="scan-entry__count">
+                      {t("sessions.recentScans.count.other", { count: formatNumber(count) })}
+                    </span>
+                  )}
+                  {detail && <span className="scan-entry__detail">{detail}</span>}
+                </div>
+                {record.status === "matched" ? (
+                  <span className="scan-entry__quantity">{t(count === 1 ? "sessions.recentScans.itemCount.one" : "sessions.recentScans.itemCount.other", { count: formatNumber(count) })}</span>
+                ) : (
+                  <time className="scan-entry__time" dateTime={record.scannedAt}>{formatDate(record.scannedAt, { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" })}</time>
                 )}
-                <span className="scan-entry__detail">{scanDetail(record, t)}</span>
-              </div>
-              <time className="scan-entry__time" dateTime={record.scannedAt}>{formatDate(record.scannedAt, { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" })}</time>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>

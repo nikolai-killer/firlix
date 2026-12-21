@@ -39,7 +39,7 @@ function AuthStatusFrame({ children }: { children: ReactNode }) {
 }
 
 export function AuthenticatedApp() {
-  const { locale, t, formatNumber } = useLocale();
+  const { locale, t } = useLocale();
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [connectionStatus, setConnectionStatus] = useState<BackendConnectionStatus>("checking");
   const [csrfToken, setToken] = useState("");
@@ -247,7 +247,6 @@ export function AuthenticatedApp() {
           </div>
           <div className="page-heading__actions">
             <Button type="button" variant="secondary" onClick={() => handleReviewSession(activeSession)}>{t("shell.scan.reviewSession")}</Button>
-            <Button type="button" variant="quiet" onClick={() => handleNavigate("sessions")}>{t("shell.scan.changeSession")}</Button>
           </div>
         </header>
         {workspaceError && <p className="form-alert" role="alert">{displayMessage(locale, workspaceError)}</p>}
@@ -257,11 +256,6 @@ export function AuthenticatedApp() {
             <ItemSummary items={items} order="recent" />
           </div>
           <aside className="scan-layout__aside" aria-label={t("shell.scan.toolsLabel")}>
-            <div className="panel session-totals">
-              <h2>{t("shell.scan.totalsTitle")}</h2>
-              <div className="session-totals__row"><span>{t("shell.scan.attempts")}</span><strong>{formatNumber(activeSession.totalScans)}</strong></div>
-              <div className="session-totals__row"><span>{t("shell.scan.matched")}</span><strong>{formatNumber(activeSession.matchedScans)}</strong></div>
-            </div>
             <RecentScans records={records} />
             <NotFoundSoundSetting csrfToken={csrfToken} onSoundChange={(key) => {
               soundKeyRef.current = key;

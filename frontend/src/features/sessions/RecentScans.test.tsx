@@ -22,6 +22,22 @@ describe("RecentScans", () => {
     expect(within(entries[2]).getByText("0001")).toBeInTheDocument();
     expect(screen.getByText(/ambiguous match/i)).toBeInTheDocument();
     expect(screen.getByText(/not found/i)).toBeInTheDocument();
+    expect(within(entries[0]).getByText("1 item")).toHaveClass("scan-entry__quantity");
+    expect(within(entries[0]).getByText("North Star Books")).toBeInTheDocument();
+    expect(entries[0].querySelector("time")).toBeNull();
+    expect(within(entries[2]).queryByText(/no catalog match/i)).not.toBeInTheDocument();
+  });
+
+  it("shows only the not-found label and company without the matched status in German", () => {
+    render(<LocaleProvider initialLocale="de"><RecentScans records={records} /></LocaleProvider>);
+
+    const entries = screen.getAllByRole("listitem");
+    expect(within(entries[0]).getByText("North Star Books")).toBeInTheDocument();
+    expect(within(entries[0]).queryByText("Erfasst")).not.toBeInTheDocument();
+    expect(within(entries[0]).getByText("1 Artikel")).toBeInTheDocument();
+    expect(entries[0].querySelector("time")).toBeNull();
+    expect(within(entries[2]).getByText("Nicht gefunden")).toBeInTheDocument();
+    expect(within(entries[2]).queryByText("Kein Katalogtreffer")).not.toBeInTheDocument();
   });
 
   it("groups adjacent scans of the same item but starts a new row after another item", () => {
@@ -36,7 +52,8 @@ describe("RecentScans", () => {
     const entries = screen.getAllByRole("listitem");
     expect(entries).toHaveLength(3);
     expect(within(entries[0]).getByText("0001")).toBeInTheDocument();
-    expect(within(entries[0]).getByText("2 scans")).toBeInTheDocument();
+    expect(within(entries[0]).getByText("2 items")).toHaveClass("scan-entry__quantity");
+    expect(entries[0].querySelector("time")).toBeNull();
     expect(within(entries[1]).getByText("0002")).toBeInTheDocument();
     expect(within(entries[2]).getByText("0001")).toBeInTheDocument();
     expect(within(entries[2]).queryByText(/scans/)).not.toBeInTheDocument();
