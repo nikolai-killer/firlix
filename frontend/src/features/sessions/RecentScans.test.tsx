@@ -24,6 +24,11 @@ describe("RecentScans", () => {
     expect(screen.getByText(/not found/i)).toBeInTheDocument();
     expect(within(entries[0]).getByText("1 item")).toHaveClass("scan-entry__quantity");
     expect(within(entries[0]).getByText("North Star Books")).toBeInTheDocument();
+    expect(Array.from(entries[0].querySelector(".scan-entry__main")?.children ?? []).map((child) => child.textContent)).toEqual([
+      "Small atlas",
+      "North Star Books",
+      "0002",
+    ]);
     expect(entries[0].querySelector("time")).toBeNull();
     expect(within(entries[2]).queryByText(/no catalog match/i)).not.toBeInTheDocument();
   });

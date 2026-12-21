@@ -65,14 +65,16 @@ export function RecentScans({ records }: RecentScansProps) {
             return (
               <li className={`scan-entry scan-entry--${record.status}`} key={record.id}>
                 <div className="scan-entry__main">
+                  {record.status === "matched" && <span className="scan-entry__result">{scanLabel(record, t)}</span>}
+                  {record.status === "matched" && detail && <span className="scan-entry__detail">{detail}</span>}
                   <span className="scan-entry__ean number-text">{record.ean}</span>
-                  <span className="scan-entry__result">{scanLabel(record, t)}</span>
+                  {record.status !== "matched" && <span className="scan-entry__result">{scanLabel(record, t)}</span>}
                   {record.status !== "matched" && count > 1 && (
                     <span className="scan-entry__count">
                       {t("sessions.recentScans.count.other", { count: formatNumber(count) })}
                     </span>
                   )}
-                  {detail && <span className="scan-entry__detail">{detail}</span>}
+                  {record.status !== "matched" && detail && <span className="scan-entry__detail">{detail}</span>}
                 </div>
                 {record.status === "matched" ? (
                   <span className="scan-entry__quantity">{t(count === 1 ? "sessions.recentScans.itemCount.one" : "sessions.recentScans.itemCount.other", { count: formatNumber(count) })}</span>
