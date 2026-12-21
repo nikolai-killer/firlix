@@ -242,8 +242,7 @@ export function AuthenticatedApp() {
       <div className="scan-workspace">
         <header className="page-heading page-heading--with-action">
           <div>
-            <h1>{t("shell.scan.title")}</h1>
-            <p>{t("shell.scan.intro", { session: activeSession.name })}</p>
+            <h1>{activeSession.name}</h1>
           </div>
           <div className="page-heading__actions">
             <Button type="button" variant="secondary" onClick={() => handleReviewSession(activeSession)}>{t("shell.scan.reviewSession")}</Button>

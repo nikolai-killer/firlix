@@ -67,8 +67,8 @@ describe("SessionChooser", () => {
       </LocaleProvider>,
     );
 
-    const continueButton = await screen.findByRole("button", { name: /continue session spring shelves/i });
-    const reviewButton = screen.getByRole("button", { name: /review session spring shelves/i });
+    const continueButton = await screen.findByRole("button", { name: "Continue Spring shelves" });
+    const reviewButton = screen.getByRole("button", { name: "Summary" });
     const sessionRow = screen.getByRole("heading", { name: "Spring shelves" }).closest("li");
     expect(sessionRow).not.toBeNull();
     expect(within(sessionRow as HTMLElement).getAllByRole("button")).toHaveLength(2);
@@ -80,5 +80,17 @@ describe("SessionChooser", () => {
     await user.click(reviewButton);
     expect(onReview).toHaveBeenCalledWith(savedSession);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses concise German labels for saved-session actions", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [savedSession] }));
+    render(
+      <LocaleProvider initialLocale="de">
+        <SessionChooser csrfToken="csrf" onSelect={vi.fn()} onReview={vi.fn()} />
+      </LocaleProvider>,
+    );
+
+    expect(await screen.findByRole("button", { name: "Spring shelves fortsetzen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zusammenfassung" })).toBeInTheDocument();
   });
 });

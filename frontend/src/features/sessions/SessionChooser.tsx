@@ -119,7 +119,7 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
                     </Button>
                     {onReview && (
                       <Button type="button" variant="quiet" onClick={() => onReview(session)}>
-                        {t("sessions.chooser.review", { name: session.name })}
+                        {t("sessions.chooser.review")}
                       </Button>
                     )}
                   </div>

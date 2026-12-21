@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../i18n/LocaleContext";
 import { ThemeProvider } from "../theme/ThemeContext";
@@ -27,6 +28,30 @@ describe("AppShell", () => {
     expect(screen.getByRole("radio", { name: "Deutsch" })).toBeInTheDocument();
   });
 
+  it("uses the Firlefanz logo as a shortcut to Sessions above connection status", async () => {
+    const onNavigate = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <AppShell
+          currentView="scan"
+          onNavigate={onNavigate}
+          onSignOut={vi.fn()}
+          connectionStatus="connected"
+        >
+          <p>Workspace</p>
+        </AppShell>
+      </ThemeProvider>,
+    );
+
+    const logoButton = screen.getByRole("button", { name: "Firlefanz – Sessions öffnen" });
+    expect(logoButton.querySelector("img")).toHaveAttribute("src", "/firlefanz.gif");
+    expect(screen.getByRole("status").parentElement?.previousElementSibling).toBe(logoButton);
+
+    await user.click(logoButton);
+    expect(onNavigate).toHaveBeenCalledWith("sessions");
+  });
+
   it("localizes the connected status in English", () => {
     render(
       <LocaleProvider initialLocale="en">
@@ -44,5 +69,6 @@ describe("AppShell", () => {
     );
 
     expect(screen.getByRole("status")).toHaveTextContent("Connected");
+    expect(screen.getByRole("button", { name: "Firlefanz – open Sessions" })).toBeInTheDocument();
   });
 });
