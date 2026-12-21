@@ -103,26 +103,27 @@ def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
     assert "unsafe session name" not in disposition
     rows = list(csv.reader(io.StringIO(export_response.content.decode("utf-8"), newline=""), delimiter=";"))
     assert rows[0] == [
-        "Company",
-        "Article number",
-        "Description",
-        "EAN",
-        "Unit price",
-        "Count",
-        "Summed price",
+        "Firma",
+        "EAN-Nummer",
+        "Artikel-Nr",
+        "Bezeichnung",
+        "Preis",
+        "Anzahl",
+        "Gesamtpreis",
     ]
-    assert [row[2] for row in rows[1:]] == [
+    assert [row[3] for row in rows[1:]] == [
         "Apple",
         "Carrot",
         'Zebra; "large"\ncontinued',
     ]
     assert rows[1][0] == "'=Supplier"
-    assert rows[1][1] == "'\t0002"
+    assert rows[1][1] == "00043"
+    assert rows[1][2] == "'\t0002"
     assert rows[1][4:] == ["4.00", "1", "4.00"]
-    assert rows[2][1] == "'\r0003"
-    assert rows[2][3] == "'-00044"
-    assert rows[3][1] == "'+0001"
-    assert rows[3][3] == "'@00042"
+    assert rows[2][1] == "'-00044"
+    assert rows[2][2] == "'\r0003"
+    assert rows[3][1] == "'@00042"
+    assert rows[3][2] == "'+0001"
     assert rows[3][4:] == ["Varies", "2", "3.10"]
     assert db_session.query(ScanRecord).filter_by(session_id=other_session.id).count() == 1
 
@@ -138,11 +139,11 @@ def test_empty_session_export_returns_utf8_header_only(private_api, db_session, 
     assert response.status_code == 200
     rows = list(csv.reader(io.StringIO(response.content.decode("utf-8"), newline=""), delimiter=";"))
     assert rows == [[
-        "Company",
-        "Article number",
-        "Description",
-        "EAN",
-        "Unit price",
-        "Count",
-        "Summed price",
+        "Firma",
+        "EAN-Nummer",
+        "Artikel-Nr",
+        "Bezeichnung",
+        "Preis",
+        "Anzahl",
+        "Gesamtpreis",
     ]]

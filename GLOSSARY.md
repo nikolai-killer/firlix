@@ -1,0 +1,22 @@
+# Glossary
+
+## Supplier
+A business that provides catalog data for products handled by Firlix. The domain term is **Supplier**; “Company” is a code-level name.
+
+## Catalog item
+A supplier-associated product record used to identify a product during an inventory-count session. Its identifying details include an article number and EAN.
+
+## Inventory-count session
+A named unit of work in which an operator records barcode scans while counting inventory. The session review summarizes matched scans; it is not a persistent stock-on-hand balance.
+
+## Scan attempt
+One barcode submission during an inventory-count session. Re-scanning the same barcode is a separate attempt. An attempt is matched, not found, or ambiguous.
+
+## Matched scan
+A scan attempt resolved to one catalog item. Matched scans contribute to that item's count and the session summary.
+
+## Not found
+A scan attempt for which no catalog item can be identified. It remains part of the session's scan history but does not contribute to matched-item totals.
+
+## Ambiguous
+A scan attempt that cannot be resolved to one catalog item. It remains part of the session's scan history but does not contribute to matched-item totals.

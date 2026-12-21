@@ -9,13 +9,13 @@ from sqlalchemy.orm import Session
 from app.services.session_summaries import get_item_summaries
 
 CSV_HEADERS = (
-    "Company",
-    "Article number",
-    "Description",
-    "EAN",
-    "Unit price",
-    "Count",
-    "Summed price",
+    "Firma",
+    "EAN-Nummer",
+    "Artikel-Nr",
+    "Bezeichnung",
+    "Preis",
+    "Anzahl",
+    "Gesamtpreis",
 )
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
@@ -31,9 +31,9 @@ def export_session_csv(db: Session, session_id: uuid.UUID) -> bytes:
         writer.writerow(
             (
                 _escape_formula_text(summary.company_name),
+                _escape_formula_text(summary.ean),
                 _escape_formula_text(summary.article_number),
                 _escape_formula_text(summary.description),
-                _escape_formula_text(summary.ean),
                 summary.unit_price,
                 summary.count,
                 summary.summed_price,
