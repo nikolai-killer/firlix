@@ -252,15 +252,24 @@ export function AuthenticatedApp() {
         {workspaceError && <p className="form-alert" role="alert">{displayMessage(locale, workspaceError)}</p>}
         <div className="scan-layout">
           <div className="scan-layout__primary">
-            <Scanner key={activeSession.id} sessionId={activeSession.id} csrfToken={csrfToken} onRecord={handleScanRecord} onNotFound={() => playNotFoundSound(soundKeyRef.current)} onScanError={() => playNotFoundSound(soundKeyRef.current)} />
+            <Scanner
+              key={activeSession.id}
+              sessionId={activeSession.id}
+              csrfToken={csrfToken}
+              onRecord={handleScanRecord}
+              onNotFound={() => playNotFoundSound(soundKeyRef.current)}
+              onScanError={() => playNotFoundSound(soundKeyRef.current)}
+              headerAccessory={(
+                <NotFoundSoundSetting csrfToken={csrfToken} onSoundChange={(key) => {
+                  soundKeyRef.current = key;
+                  setSoundKey(key);
+                }} />
+              )}
+            />
             <ItemSummary items={items} order="recent" />
           </div>
           <aside className="scan-layout__aside" aria-label={t("shell.scan.toolsLabel")}>
             <RecentScans records={records} />
-            <NotFoundSoundSetting csrfToken={csrfToken} onSoundChange={(key) => {
-              soundKeyRef.current = key;
-              setSoundKey(key);
-            }} />
           </aside>
         </div>
       </div>

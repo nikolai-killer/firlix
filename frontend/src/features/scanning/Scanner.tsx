@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import type { ItemSummaryRecord, ScanRecord, ScanResponse } from "../../api/types";
 import { Button } from "../../components/Button";
@@ -13,6 +13,7 @@ interface ScannerProps {
   onRecord: (record: ScanRecord, itemSummary?: ItemSummaryRecord) => void;
   onNotFound?: () => void;
   onScanError?: () => void;
+  headerAccessory?: ReactNode;
 }
 
 function createRequestId(): string {
@@ -27,7 +28,7 @@ function recordFromResponse(result: ScanResponse, ean: string): ScanRecord {
   return { ...result.record, ean: result.record.ean || ean };
 }
 
-export function Scanner({ sessionId, csrfToken, onRecord, onNotFound, onScanError }: ScannerProps) {
+export function Scanner({ sessionId, csrfToken, onRecord, onNotFound, onScanError, headerAccessory }: ScannerProps) {
   const { locale, t } = useLocale();
   const [ean, setEan] = useState("");
   const [feedback, setFeedback] = useState<LocalizedMessage | null>(null);
@@ -115,11 +116,11 @@ export function Scanner({ sessionId, csrfToken, onRecord, onNotFound, onScanErro
   return (
     <section className="scanner-panel" aria-labelledby="scanner-title">
       <div className="scanner-panel__heading">
-        <div>
-          <h2 id="scanner-title">{t("scan.title")}</h2>
-          <p>{t("scan.intro")}</p>
+        <h2 id="scanner-title">{t("scan.title")}</h2>
+        <div className="scanner-panel__tools">
+          {headerAccessory}
+          <span className="scanner-panel__ready" aria-hidden="true">{t("scan.ready")}</span>
         </div>
-        <span className="scanner-panel__ready" aria-hidden="true">{t("scan.ready")}</span>
       </div>
       <form className="scanner-form" onSubmit={handleSubmit}>
         <FormField id="scan-ean" label={t("scan.label")}>

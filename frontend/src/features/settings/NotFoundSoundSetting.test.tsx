@@ -18,7 +18,7 @@ describe("NotFoundSoundSetting", () => {
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><NotFoundSoundSetting csrfToken="csrf" /></LocaleProvider>);
 
-    const select = await screen.findByRole("combobox", { name: /scan failure sound/i });
+    const select = await screen.findByRole("combobox", { name: /failure sound/i });
     expect(select).toHaveValue("fail1");
     await user.selectOptions(select, "fail3");
 

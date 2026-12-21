@@ -67,12 +67,8 @@ export function NotFoundSoundSetting({ csrfToken, onSoundChange }: NotFoundSound
   }
 
   return (
-    <section className="sound-setting" aria-labelledby="sound-setting-title">
-      <div className="sound-setting__copy">
-        <h2 id="sound-setting-title">{t("sound.setting.title")}</h2>
-        <p>{t("sound.setting.intro")}</p>
-      </div>
-      <FormField id="not-found-sound" label={t("sound.setting.label")}>
+    <div className="sound-setting sound-setting--compact">
+      <FormField id="not-found-sound" label={t("sound.setting.shortLabel")}>
         <select
           id="not-found-sound"
           name="notFoundSound"
@@ -83,9 +79,9 @@ export function NotFoundSoundSetting({ csrfToken, onSoundChange }: NotFoundSound
           {SOUND_OPTIONS.map((option) => <option value={option.key} key={option.key}>{t(option.labelKey)}</option>)}
         </select>
       </FormField>
-      {saving && <p role="status" aria-live="polite">{t("sound.setting.loading")}</p>}
-      {status && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, status)}</p>}
-      {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
-    </section>
+      {saving && <p className="visually-hidden" role="status" aria-live="polite">{t("sound.setting.loading")}</p>}
+      {status && <p className="visually-hidden" role="status" aria-live="polite">{displayMessage(locale, status)}</p>}
+      {error && <p className="form-alert sound-setting__error" role="alert">{displayMessage(locale, error)}</p>}
+    </div>
   );
 }

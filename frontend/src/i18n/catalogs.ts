@@ -45,7 +45,6 @@ export const catalogs = {
     "shell.failure.message": "Überprüfen Sie den Dienst und laden Sie diese Seite neu.",
 
     "scan.title": "Barcode scannen",
-    "scan.intro": "Scannen Sie einen Code und drücken Sie die Eingabetaste. Führende Nullen bleiben erhalten.",
     "scan.ready": "Bereit",
     "scan.label": "Barcode scannen (EAN)",
     "scan.submit": "EAN scannen",
@@ -228,9 +227,7 @@ export const catalogs = {
     "catalog.itemTable.status.saved": "Artikeldetails für zukünftige Scans gespeichert.",
     "catalog.itemTable.status.removed": "Artikel aus zukünftigen Scans entfernt. Der vorhandene Session-Verlauf bleibt unverändert.",
 
-    "sound.setting.title": "Ton bei Fehlversuch",
-    "sound.setting.intro": "Wird bei einem Fehlversuch abgespielt, z. B. wenn ein Barcode nicht im Katalog enthalten ist, der Dienst nicht erreichbar ist oder ein anderer Scanfehler auftritt. Änderungen gelten für den nächsten Fehlversuch.",
-    "sound.setting.label": "Ton bei Fehlversuch",
+    "sound.setting.shortLabel": "Fehlerton",
     "sound.setting.loading": "Ton wird gespeichert…",
     "sound.setting.status": "Ton gespeichert. Der nächste Fehlversuch verwendet ihn.",
     "sound.setting.error.load": "Die Toneinstellung konnte nicht geladen werden.",
@@ -286,7 +283,6 @@ export const catalogs = {
     "shell.failure.message": "Check the service and reload this page.",
 
     "scan.title": "Scan a barcode",
-    "scan.intro": "Scan a code and press Enter. Leading zeroes are kept.",
     "scan.ready": "Ready",
     "scan.label": "Scan barcode (EAN)",
     "scan.submit": "Scan EAN",
@@ -469,9 +465,7 @@ export const catalogs = {
     "catalog.itemTable.status.saved": "Item details saved for future scans.",
     "catalog.itemTable.status.removed": "Item removed from future scans. Existing session history is unchanged.",
 
-    "sound.setting.title": "Scan failure sound",
-    "sound.setting.intro": "Played when a scan fails, for example if a barcode is not in the catalog, the service is unreachable, or another scan error occurs. Changes apply to the next failed scan.",
-    "sound.setting.label": "Scan failure sound",
+    "sound.setting.shortLabel": "Failure sound",
     "sound.setting.loading": "Saving sound…",
     "sound.setting.status": "Sound saved. The next failed scan will use it.",
     "sound.setting.error.load": "The sound preference could not be loaded.",

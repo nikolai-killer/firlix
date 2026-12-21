@@ -40,6 +40,23 @@ function enterCode(input: HTMLElement, ean: string) {
 describe("Scanner", () => {
   beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
 
+  it("keeps the panel header concise and renders its accessory there", () => {
+    render(
+      <LocaleProvider initialLocale="en">
+        <Scanner
+          sessionId="session-1"
+          csrfToken="csrf"
+          onRecord={vi.fn()}
+          headerAccessory={<select aria-label="Failure sound"><option>Buzzer</option></select>}
+        />
+      </LocaleProvider>,
+    );
+
+    const title = screen.getByRole("heading", { level: 2, name: "Scan a barcode" });
+    expect(title.closest(".scanner-panel__heading")).toContainElement(screen.getByRole("combobox", { name: "Failure sound" }));
+    expect(screen.queryByText("Scan a code and press Enter. Leading zeroes are kept.")).not.toBeInTheDocument();
+  });
+
   it("preserves leading zeroes and serializes quick Enter submissions in order", async () => {
     let finishFirst!: (response: Response) => void;
     const firstRequest = new Promise<Response>((resolve) => { finishFirst = resolve; });
