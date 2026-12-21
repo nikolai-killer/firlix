@@ -166,21 +166,39 @@ describe("CatalogPage", () => {
     const editButton = within(itemRow).getByRole("button", { name: /edit atlas/i });
     expect(editButton.querySelector("svg")).toBeInTheDocument();
     expect(editButton.textContent).toBe("");
-    const removeButton = within(itemRow).getByRole("button", { name: /remove atlas/i });
+    const removeButton = within(itemRow).getByRole("button", { name: /permanently delete atlas/i });
     expect(removeButton.querySelector("svg")).toBeInTheDocument();
     expect(removeButton.textContent).toBe("");
     await user.click(removeButton);
 
-    const dialog = screen.getByRole("dialog", { name: /remove this item from the catalog/i });
-    expect(dialog).toHaveTextContent(/atlas.*future scans.*session history remains unchanged/i);
-    await user.click(within(dialog).getByRole("button", { name: /remove item/i }));
+    const dialog = screen.getByRole("dialog", { name: /permanently delete this item/i });
+    expect(dialog).toHaveTextContent(/atlas.*matched scan history.*session-summary counts.*cannot be undone/i);
+    await user.click(within(dialog).getByRole("button", { name: /delete item permanently/i }));
 
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/items\/item-north-1$/),
       expect.objectContaining({ method: "DELETE" }),
     );
     expect(screen.queryByRole("row", { name: /atlas/i })).not.toBeInTheDocument();
-    expect(await screen.findByText(/item removed from future scans/i)).toBeInTheDocument();
+    expect(await screen.findByText(/item deleted permanently/i)).toBeInTheDocument();
+  });
+
+  it("keeps the supplier item in place when item deletion is canceled", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ companies: suppliers }))
+      .mockResolvedValueOnce(jsonResponse({ items: itemsBySupplier["company-north-star"] }));
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
+
+    await user.selectOptions(await screen.findByRole("combobox", { name: /suppliers?/i }), "company-north-star");
+    await user.click(await screen.findByRole("button", { name: /permanently delete atlas/i }));
+
+    const dialog = screen.getByRole("dialog", { name: /permanently delete this item/i });
+    await user.click(within(dialog).getByRole("button", { name: /keep item/i }));
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("row", { name: /atlas/i })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows a styled confirmation before permanently deleting a supplier", async () => {

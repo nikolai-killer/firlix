@@ -86,7 +86,7 @@ export function updateItem(itemId: string, values: ImportValues, csrfToken: stri
   }, csrfToken);
 }
 
-export function deactivateItem(itemId: string, csrfToken: string): Promise<void> {
+export function deleteCatalogItem(itemId: string, csrfToken: string): Promise<void> {
   return apiRequest<void>(`/items/${encodeURIComponent(itemId)}`, { method: "DELETE" }, csrfToken);
 }
 

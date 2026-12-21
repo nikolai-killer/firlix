@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,8 +18,9 @@ def catalog_api(client):
     from app.api.v1.company_routes import router as company_router
     from app.api.v1.import_routes import router as import_router
     from app.api.v1.item_routes import router as item_router
+    from app.api.v1.scan_routes import router as scan_router
 
-    for router in (company_router, item_router, import_router):
+    for router in (company_router, item_router, import_router, scan_router):
         for route in router.routes:
             path = f"/api/v1{route.path}"
             if not any(getattr(existing, "path", None) == path for existing in client.app.routes):
@@ -180,7 +182,7 @@ def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, brows
     assert patch_item.json()["nettoPrice"] == "0.00"
 
 
-def test_company_delete_removes_catalog_records_and_linked_scan_history(
+def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts(
     catalog_api, browser_headers, db_session
 ):
     api = catalog_api
@@ -193,47 +195,88 @@ def test_company_delete_removes_catalog_records_and_linked_scan_history(
         ean="0000000042",
         netto_price=Decimal("8.00"),
     )
+    remaining_item = make_catalog_item(
+        db_session,
+        company,
+        article_number="0008",
+        description="Remaining item",
+        ean="0000000099",
+        netto_price=Decimal("5.00"),
+    )
     inventory_session = make_inventory_session(db_session)
-    scan = make_scan(
+    matched_scan = make_scan(
         db_session,
         inventory_session,
         item=item,
         status="matched",
         unit_price=Decimal("7.60"),
     )
+    remaining_scan = make_scan(
+        db_session,
+        inventory_session,
+        item=remaining_item,
+        status="matched",
+        unit_price=Decimal("4.75"),
+    )
     unmatched_scan = make_scan(db_session, inventory_session, status="not_found")
+    ambiguous_scan = make_scan(db_session, inventory_session, status="ambiguous", ean="0000000042")
     item_id = item.id
-    scan_id = scan.id
+    matched_scan_id = matched_scan.id
+    remaining_scan_id = remaining_scan.id
     unmatched_scan_id = unmatched_scan.id
+    ambiguous_scan_id = ambiguous_scan.id
     db_session.commit()
 
     deleted_item = api.delete(
         f"/api/v1/items/{item.id}", headers=_mutation_headers(browser_headers)
     )
-    assert deleted_item.status_code in (200, 204)
-    assert api.get(
+    assert deleted_item.status_code == 204
+    assert deleted_item.content == b""
+    active_items = api.get(
         f"/api/v1/companies/{company.id}/items", headers=browser_headers
-    ).json() == []
-    management_items = api.get(
+    )
+    assert active_items.status_code == 200
+    assert [row["description"] for row in active_items.json()] == ["Remaining item"]
+    assert [row["description"] for row in api.get(
         f"/api/v1/companies/{company.id}/items?include_inactive=true",
         headers=browser_headers,
-    )
-    assert management_items.status_code == 200
-    assert management_items.json()[0]["isActive"] is False
+    ).json()] == ["Remaining item"]
 
-    deleted_company = api.delete(
-        f"/api/v1/companies/{company.id}", headers=_mutation_headers(browser_headers)
+    scan_after_delete = api.post(
+        f"/api/v1/sessions/{inventory_session.id}/scans",
+        json={"requestId": str(uuid.uuid4()), "ean": item.ean},
+        headers=_mutation_headers(browser_headers),
     )
-    assert deleted_company.status_code == 204
-    assert api.get("/api/v1/companies", headers=browser_headers).json() == []
-    assert api.get(
-        f"/api/v1/companies/{company.id}/items?include_inactive=true",
-        headers=browser_headers,
-    ).status_code == 404
+    assert scan_after_delete.status_code == 200
+    assert scan_after_delete.json()["record"]["status"] == "not_found"
+
     db_session.expire_all()
-    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == scan_id)) is None
     assert db_session.scalar(select(CatalogItem.id).where(CatalogItem.id == item_id)) is None
+    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == matched_scan_id)) is None
+    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == remaining_scan_id)) == remaining_scan_id
     assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == unmatched_scan_id)) == unmatched_scan_id
+    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == ambiguous_scan_id)) == ambiguous_scan_id
+
+    summary_response = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/items", headers=browser_headers
+    )
+    export_response = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/export.csv", headers=browser_headers
+    )
+    activity_response = api.get(
+        f"/api/v1/sessions/{inventory_session.id}/scans", headers=browser_headers
+    )
+
+    assert summary_response.status_code == 200
+    assert [row["description"] for row in summary_response.json()] == ["Remaining item"]
+    assert export_response.status_code == 200
+    assert "Remaining item" in export_response.text
+    assert "Historical item" not in export_response.text
+    statuses = [entry["status"] for entry in activity_response.json()]
+    assert statuses.count("matched") == 1
+    assert statuses.count("not_found") == 2
+    assert statuses.count("ambiguous") == 1
+    assert statuses[0] == "not_found"
 
 
 def test_import_preview_reports_each_line_and_does_not_write_catalog(

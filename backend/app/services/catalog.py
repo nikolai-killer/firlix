@@ -270,16 +270,14 @@ def update_catalog_item(
     return item
 
 
-def deactivate_catalog_item(db: Session, item_id: uuid.UUID) -> CatalogItem:
+def permanently_delete_catalog_item(db: Session, item_id: uuid.UUID) -> None:
     item = db.get(CatalogItem, item_id)
     if item is None:
         raise _not_found("Catalog item")
-    item.is_active = False
     try:
-        db.flush()
+        db.execute(delete(ScanRecord).where(ScanRecord.catalog_item_id == item_id))
+        db.delete(item)
         db.commit()
-        db.refresh(item)
     except SQLAlchemyError:
         db.rollback()
         raise
-    return item
