@@ -294,10 +294,10 @@ export function AuthenticatedApp() {
                 }} />
               )}
             />
-            <ItemSummary items={items} order="recent" />
+            <ItemSummary items={items} view="scan" />
           </div>
           <aside className="scan-layout__aside" aria-label={t("shell.scan.toolsLabel")}>
-            <RecentScans records={records} />
+            <RecentScans records={records} showIntro={false} />
           </aside>
         </div>
       </div>

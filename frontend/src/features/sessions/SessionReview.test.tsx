@@ -96,6 +96,9 @@ describe("SessionReview", () => {
     expect(screen.getByText("Scan attempts").parentElement).toHaveTextContent("3");
     expect(screen.getByText("Matched scans").parentElement).toHaveTextContent("2");
     const summary = screen.getByRole("table", { name: /matched items and scan-time price totals/i });
+    expect(within(summary).getByRole("columnheader", { name: "Article no." })).toBeInTheDocument();
+    expect(screen.getByText("Items are listed alphabetically. Prices use the values recorded at scan time.")).toBeInTheDocument();
+    expect(screen.queryByText(/total price:/i)).not.toBeInTheDocument();
     const itemRows = within(summary).getAllByRole("row").slice(1);
     expect(itemRows).toHaveLength(2);
     expect(within(itemRows[0]).getByRole("rowheader")).toHaveTextContent("Small atlas");
@@ -103,6 +106,7 @@ describe("SessionReview", () => {
     expect(within(itemRows[1]).getByRole("rowheader")).toHaveTextContent("Zebra puzzle");
 
     const recentScans = screen.getByRole("region", { name: "Recent scans" });
+    expect(within(recentScans).getByText("Newest scans first; consecutive scans of the same item are grouped.")).toBeInTheDocument();
     const scanEntries = within(recentScans).getAllByRole("listitem");
     expect(scanEntries).toHaveLength(2);
     expect(scanEntries[0]).toHaveTextContent("000123");

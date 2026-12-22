@@ -56,7 +56,7 @@ export const catalogs = {
     "scan.error.laterScans": "Einige Scans wurden nicht gesendet. Prüfe die Verbindung, bevor Du erneut scannst.",
 
     "sessions.itemSummary.title": "Artikel in dieser Session",
-    "sessions.itemSummary.recentIntro": "Artikel sind nach ihrem letzten Scan sortiert.",
+    "sessions.itemSummary.sessionTotal": "Gesamtpreis: {amount}",
     "sessions.itemSummary.alphabeticalIntro": "Artikel sind alphabetisch sortiert.",
     "sessions.itemSummary.priceNote": "Die Preise verwenden die zum Scanzeitpunkt erfassten Werte.",
     "sessions.itemSummary.empty": "Noch keine passenden Artikel. Scanne einen Katalog-Barcode, um den ersten Artikel hinzuzufügen.",
@@ -298,7 +298,7 @@ export const catalogs = {
     "scan.error.laterScans": "Some scans weren't sent. Check your connection before rescanning.",
 
     "sessions.itemSummary.title": "Items in this session",
-    "sessions.itemSummary.recentIntro": "Items are ordered by their latest scan.",
+    "sessions.itemSummary.sessionTotal": "Total price: {amount}",
     "sessions.itemSummary.alphabeticalIntro": "Items are listed alphabetically.",
     "sessions.itemSummary.priceNote": "Prices use the values recorded at scan time.",
     "sessions.itemSummary.empty": "No matched items yet. Scan a catalog barcode to add the first item.",

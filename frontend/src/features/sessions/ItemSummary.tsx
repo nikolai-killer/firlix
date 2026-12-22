@@ -3,7 +3,7 @@ import { useLocale } from "../../i18n/LocaleContext";
 
 interface ItemSummaryProps {
   items: ItemSummaryRecord[];
-  order?: "recent" | "alphabetical";
+  view?: "scan" | "review";
 }
 
 function compareAlphabetically(left: ItemSummaryRecord, right: ItemSummaryRecord): number {
@@ -23,19 +23,27 @@ function sortedItems(items: ItemSummaryRecord[], order: "recent" | "alphabetical
   });
 }
 
-export function ItemSummary({ items, order = "alphabetical" }: ItemSummaryProps) {
+export function ItemSummary({ items, view = "review" }: ItemSummaryProps) {
   const { t, formatNumber } = useLocale();
-  const ordered = sortedItems(items, order);
+  const isScanView = view === "scan";
+  const ordered = sortedItems(items, isScanView ? "recent" : "alphabetical");
   const itemCount = `${formatNumber(ordered.length)} ${ordered.length === 1 ? t("sessions.itemSummary.count.one") : t("sessions.itemSummary.count.other")}`;
+  const totalPrice = isScanView ? formatNumber(
+    items.reduce((cents, item) => cents + Math.round(Number(item.summedPrice) * 100), 0) / 100,
+    { style: "currency", currency: "EUR" },
+  ) : null;
 
   return (
     <section className="panel item-summary" aria-labelledby="item-summary-heading">
       <div className="panel-heading">
         <div>
           <h2 id="item-summary-heading">{t("sessions.itemSummary.title")}</h2>
-          <p>{order === "recent" ? t("sessions.itemSummary.recentIntro") : t("sessions.itemSummary.alphabeticalIntro")} {t("sessions.itemSummary.priceNote")}</p>
+          {!isScanView && <p>{t("sessions.itemSummary.alphabeticalIntro")} {t("sessions.itemSummary.priceNote")}</p>}
         </div>
-        <span className="panel-count">{itemCount}</span>
+        <div className="item-summary__stats">
+          <span className="panel-count">{itemCount}</span>
+          {totalPrice !== null && <span className="panel-count">{t("sessions.itemSummary.sessionTotal", { amount: totalPrice })}</span>}
+        </div>
       </div>
       {ordered.length === 0 ? (
         <p className="empty-state">{t("sessions.itemSummary.empty")}</p>
@@ -46,7 +54,7 @@ export function ItemSummary({ items, order = "alphabetical" }: ItemSummaryProps)
             <thead>
               <tr>
                 <th scope="col">{t("sessions.itemSummary.column.item")}</th>
-                <th scope="col">{t("sessions.itemSummary.column.articleNumber")}</th>
+                {!isScanView && <th scope="col">{t("sessions.itemSummary.column.articleNumber")}</th>}
                 <th scope="col">{t("sessions.itemSummary.column.ean")}</th>
                 <th scope="col">{t("sessions.itemSummary.column.company")}</th>
                 <th scope="col" className="numeric">{t("sessions.itemSummary.column.count")}</th>
@@ -58,9 +66,9 @@ export function ItemSummary({ items, order = "alphabetical" }: ItemSummaryProps)
               {ordered.map((item) => (
                 <tr key={item.id}>
                   <th scope="row" data-label={t("sessions.itemSummary.column.item")}>{item.description}</th>
-                  <td data-label={t("sessions.itemSummary.column.articleNumber")}>{item.articleNumber}</td>
+                  {!isScanView && <td data-label={t("sessions.itemSummary.column.articleNumber")}>{item.articleNumber}</td>}
                   <td data-label={t("sessions.itemSummary.column.ean")} className="number-text">{item.ean}</td>
-                  <td data-label={t("sessions.itemSummary.column.company")}>{item.companyName}</td>
+                  <td data-label={t("sessions.itemSummary.column.company")} className="item-summary__supplier">{item.companyName}</td>
                   <td data-label={t("sessions.itemSummary.column.count")} className="numeric number-text">{formatNumber(item.count)}</td>
                   <td data-label={t("sessions.itemSummary.column.unitPrice")} className="numeric number-text">
                     <span>{item.unitPrice}</span>{item.unitPrice !== "Varies" && <span className="currency"> €</span>}

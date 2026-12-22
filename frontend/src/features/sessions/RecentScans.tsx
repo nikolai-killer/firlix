@@ -3,6 +3,7 @@ import { useLocale } from "../../i18n/LocaleContext";
 
 interface RecentScansProps {
   records: ScanRecord[];
+  showIntro?: boolean;
 }
 
 interface ScanGroup {
@@ -44,7 +45,7 @@ function scanDetail(record: ScanRecord, t: ReturnType<typeof useLocale>["t"]): s
   return t("sessions.recentScans.moreThanOne");
 }
 
-export function RecentScans({ records }: RecentScansProps) {
+export function RecentScans({ records, showIntro = true }: RecentScansProps) {
   const { t, formatDate, formatNumber } = useLocale();
   const groups = groupScans(records);
   return (
@@ -52,7 +53,7 @@ export function RecentScans({ records }: RecentScansProps) {
       <div className="panel-heading">
         <div>
           <h2 id="recent-scans-heading">{t("sessions.recentScans.title")}</h2>
-          <p>{t("sessions.recentScans.intro")}</p>
+          {showIntro && <p>{t("sessions.recentScans.intro")}</p>}
         </div>
         <span className="panel-count">{formatNumber(records.length)}</span>
       </div>

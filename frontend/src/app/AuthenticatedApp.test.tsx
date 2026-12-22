@@ -374,5 +374,59 @@ describe("AuthenticatedApp", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Spring shelves" })).toBeInTheDocument();
     expect(screen.queryByText("Each barcode is saved to Spring shelves in the order it is entered.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Summary" })).toBeInTheDocument();
+    expect(screen.getByText("Total price: €0.00")).toBeInTheDocument();
+  });
+
+  it("shows the matched price total on the live scan page and updates it after a scan", async () => {
+    const atlas = {
+      id: "atlas", companyName: "North Star Books", articleNumber: "A-01",
+      description: "Atlas", ean: "000101", count: 2, unitPrice: "Varies", summedPrice: "7.00",
+      latestScanAt: "2026-12-19T08:00:00Z",
+    };
+    const puzzle = {
+      id: "puzzle", companyName: "Woodland Press", articleNumber: "P-02",
+      description: "Puzzle", ean: "000102", count: 1, unitPrice: "1.15", summedPrice: "1.15",
+      latestScanAt: "2026-12-19T09:00:00Z",
+    };
+    const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/api/v1/sessions/session-123/items") return jsonResponse({ items: [atlas, puzzle] });
+      if (pathname === "/api/v1/sessions/session-123/scans") {
+        if (init?.method === "POST") {
+          const scannedAt = "2026-12-19T10:30:00Z";
+          return jsonResponse({
+            record: { id: "scan-new", status: "matched", ean: atlas.ean, scannedAt },
+            itemSummary: { ...atlas, count: 3, summedPrice: "11.00", latestScanAt: scannedAt },
+          });
+        }
+        return jsonResponse({ records: [
+          { id: "unmatched", status: "not_found", ean: "000901", scannedAt: "2026-12-19T10:00:00Z" },
+          { id: "ambiguous", status: "ambiguous", ean: "000902", scannedAt: "2026-12-19T10:15:00Z" },
+        ] });
+      }
+      return defaultFetch(input, init);
+    });
+
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="de"><ThemeProvider><AuthenticatedApp /></ThemeProvider></LocaleProvider>);
+    await user.click(await screen.findByRole("button", { name: "Spring shelves fortsetzen" }));
+
+    const items = within(await screen.findByRole("region", { name: "Artikel in dieser Session" }));
+    expect(items.getByText("2 Artikel")).toBeInTheDocument();
+    expect(items.getByText("Gesamtpreis: 8,15 €")).toBeInTheDocument();
+    expect(items.queryByText(/preise verwenden/i)).not.toBeInTheDocument();
+    expect(items.queryByRole("columnheader", { name: "Art.-Nr." })).not.toBeInTheDocument();
+    expect(items.queryByText("A-01")).not.toBeInTheDocument();
+    expect(items.getAllByRole("rowheader").map((item) => item.textContent)).toEqual(["Puzzle", "Atlas"]);
+
+    const recent = within(screen.getByRole("region", { name: "Letzte Scans" }));
+    expect(recent.queryByText(/neueste scans zuerst/i)).not.toBeInTheDocument();
+    expect(recent.getByText("Nicht gefunden")).toBeInTheDocument();
+    expect(recent.getByText("Mehrdeutige Zuordnung")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Barcode scannen" }), `${atlas.ean}{Enter}`);
+    expect(await items.findByText("Gesamtpreis: 12,15 €")).toBeInTheDocument();
+    expect(items.getByText("2 Artikel")).toBeInTheDocument();
   });
 });
