@@ -22,3 +22,11 @@ export async function submitScan(
       : undefined,
   };
 }
+
+export function undoScan(sessionId: string, scanId: string, csrfToken: string): Promise<void> {
+  return apiRequest<void>(
+    `/sessions/${encodeURIComponent(sessionId)}/scans/${encodeURIComponent(scanId)}`,
+    { method: "DELETE" },
+    csrfToken,
+  );
+}

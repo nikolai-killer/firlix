@@ -436,6 +436,7 @@ dialog.supplier-create-dialog { width: min(calc(100% - 32px), 560px); }
 .confirm-dialog__content h2 { margin-bottom: 9px; }
 .confirm-dialog__content > p:not(.form-alert) { margin: 0; color: var(--color-text-secondary); }
 .confirm-dialog__content .form-alert { margin-top: 16px; }
+.scan-undo__target { overflow-wrap: anywhere; }
 .confirm-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 24px; }
 
 .catalog-back-link { display: inline-flex; margin-bottom: 9px; color: var(--color-primary); font-size: 14px; font-weight: 620; text-decoration: none; }

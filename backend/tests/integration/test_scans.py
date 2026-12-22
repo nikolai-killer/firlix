@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import event
@@ -8,7 +9,7 @@ import pytest
 
 from app.core.auth import require_authenticated_operator, require_csrf
 from app.models import ScanRecord
-from tests.factories import make_catalog_item, make_company, make_inventory_session
+from tests.factories import make_catalog_item, make_company, make_inventory_session, make_scan
 
 
 @pytest.fixture
@@ -90,6 +91,106 @@ def test_scan_submission_is_idempotent_and_returns_snapshots_and_summary(
         headers=browser_headers,
     ).json() == [body["record"]]
     assert db_session.query(ScanRecord).count() == 1
+
+
+def test_scan_undo_rejects_stale_targets_and_keeps_latest_ordering(
+    private_api, db_session, browser_headers
+):
+    inventory_session = make_inventory_session(db_session)
+    company = make_company(db_session)
+    item = make_catalog_item(db_session, company, ean="00042")
+    db_session.commit()
+
+    first_scan = private_api.post(
+        f"/api/v1/sessions/{inventory_session.id}/scans",
+        json={"requestId": str(uuid.uuid4()), "ean": item.ean},
+        headers=_mutation_headers(browser_headers),
+    ).json()["record"]
+    second_scan = private_api.post(
+        f"/api/v1/sessions/{inventory_session.id}/scans",
+        json={"requestId": str(uuid.uuid4()), "ean": "00123"},
+        headers=_mutation_headers(browser_headers),
+    ).json()["record"]
+
+    stale_response = private_api.delete(
+        f"/api/v1/sessions/{inventory_session.id}/scans/{first_scan['id']}",
+        headers=_mutation_headers(browser_headers),
+    )
+    assert stale_response.status_code == 409
+    assert stale_response.json()["code"] == "scan_undo_stale"
+
+    successful = private_api.delete(
+        f"/api/v1/sessions/{inventory_session.id}/scans/{second_scan['id']}",
+        headers=_mutation_headers(browser_headers),
+    )
+    assert successful.status_code == 204
+
+    latest_remaining = private_api.get(
+        f"/api/v1/sessions/{inventory_session.id}/scans", headers=browser_headers
+    ).json()
+    assert [entry["id"] for entry in latest_remaining] == [first_scan["id"]]
+    assert latest_remaining[0]["status"] == "matched"
+    db_session.refresh(inventory_session)
+    assert inventory_session.updated_at.replace(tzinfo=UTC) > datetime.fromisoformat(second_scan["scannedAt"]).replace(tzinfo=UTC)
+
+
+def test_scan_undo_handles_repeated_undos_and_session_scope(private_api, db_session, browser_headers):
+    first_session = make_inventory_session(db_session, name="First")
+    second_session = make_inventory_session(db_session, name="Second")
+    company = make_company(db_session)
+    item = make_catalog_item(db_session, company, ean="00042")
+    db_session.commit()
+
+    not_found = make_scan(db_session, first_session, status="not_found")
+    ambiguous = make_scan(db_session, first_session, status="ambiguous")
+    matched = make_scan(db_session, second_session, status="matched", item=item, unit_price=item.netto_price)
+    not_found_id = not_found.id
+    ambiguous_id = ambiguous.id
+    matched_id = matched.id
+    not_found.scanned_at = datetime(2026, 1, 1, tzinfo=UTC)
+    ambiguous.scanned_at = datetime(2026, 1, 2, tzinfo=UTC)
+    matched.scanned_at = datetime(2026, 1, 3, tzinfo=UTC)
+    db_session.commit()
+
+    wrong_session = private_api.delete(
+        f"/api/v1/sessions/{second_session.id}/scans/{not_found_id}",
+        headers=_mutation_headers(browser_headers),
+    )
+    assert wrong_session.status_code == 409
+    assert wrong_session.json()["code"] == "scan_undo_stale"
+
+    first_delete = private_api.delete(
+        f"/api/v1/sessions/{first_session.id}/scans/{ambiguous_id}",
+        headers=_mutation_headers(browser_headers),
+    )
+    assert first_delete.status_code == 204
+    second_delete = private_api.delete(
+        f"/api/v1/sessions/{first_session.id}/scans/{not_found_id}",
+        headers=_mutation_headers(browser_headers),
+    )
+    assert second_delete.status_code == 204
+
+    repeat_delete = private_api.delete(
+        f"/api/v1/sessions/{first_session.id}/scans/{not_found_id}",
+        headers=_mutation_headers(browser_headers),
+    )
+    assert repeat_delete.status_code == 409
+    assert repeat_delete.json()["code"] == "scan_undo_stale"
+
+    remaining_history = private_api.get(
+        f"/api/v1/sessions/{first_session.id}/scans", headers=browser_headers
+    ).json()
+    assert remaining_history == []
+
+    other_history = private_api.get(
+        f"/api/v1/sessions/{second_session.id}/scans", headers=browser_headers
+    ).json()
+    assert [entry["id"] for entry in other_history] == [str(matched_id)]
+    assert other_history[0]["status"] == "matched"
+    db_session.expire_all()
+    assert db_session.get(ScanRecord, ambiguous_id) is None
+    assert db_session.get(ScanRecord, not_found_id) is None
+    assert db_session.get(ScanRecord, matched_id) is not None
 
 
 def test_scan_history_and_items_are_session_scoped_for_unmatched_and_matched(

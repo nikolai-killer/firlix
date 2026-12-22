@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import type { ItemSummaryRecord, ScanRecord, ScanResponse } from "../../api/types";
 import { Button } from "../../components/Button";
@@ -10,9 +10,12 @@ import { submitScan } from "./scanApi";
 interface ScannerProps {
   sessionId: string;
   csrfToken: string;
-  onRecord: (record: ScanRecord, itemSummary?: ItemSummaryRecord) => void;
+  onRecord: (record: ScanRecord, itemSummary?: ItemSummaryRecord) => void | Promise<void>;
   onUnsuccessfulScan?: () => void;
   headerAccessory?: ReactNode;
+  paused?: boolean;
+  lastUndoneScanId?: string;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 function createRequestId(): string {
@@ -27,7 +30,9 @@ function recordFromResponse(result: ScanResponse, ean: string): ScanRecord {
   return { ...result.record, ean: result.record.ean || ean };
 }
 
-export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, headerAccessory }: ScannerProps) {
+export function Scanner({
+  sessionId, csrfToken, onRecord, onUnsuccessfulScan, headerAccessory, paused = false, lastUndoneScanId, onBusyChange,
+}: ScannerProps) {
   const { locale, t } = useLocale();
   const [ean, setEan] = useState("");
   const [feedback, setFeedback] = useState<LocalizedMessage | null>(null);
@@ -43,6 +48,10 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
   onRecordRef.current = onRecord;
   onUnsuccessfulScanRef.current = onUnsuccessfulScan;
 
+  useEffect(() => {
+    if (lastUndoneScanId) setFeedback(null);
+  }, [lastUndoneScanId]);
+
   function enqueueScan(rawValue: string) {
     const value = rawValue.trim();
     if (!value) return;
@@ -52,6 +61,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
     queuedScansRef.current.set(requestId, value);
     pendingRef.current += 1;
     setPending(pendingRef.current);
+    if (wasIdle) onBusyChange?.(true);
     setError(null);
     setFeedback(null);
     const processScan = async () => {
@@ -60,7 +70,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
         queuedScansRef.current.delete(requestId);
         const result = await submitScan(sessionId, requestId, value, csrfToken);
         const record = recordFromResponse(result, value);
-        onRecordRef.current(record, result.itemSummary);
+        await onRecordRef.current(record, result.itemSummary);
         if (record.status === "matched") {
           setError(null);
           setFeedback(catalogMessage("scan.feedback.matched"));
@@ -98,6 +108,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
       } finally {
         pendingRef.current = Math.max(0, pendingRef.current - 1);
         setPending(pendingRef.current);
+        if (pendingRef.current === 0) onBusyChange?.(false);
         inputRef.current?.focus();
       }
     };
@@ -106,6 +117,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (paused) return;
     const submitted = ean;
     setEan("");
     enqueueScan(submitted);
@@ -127,6 +139,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
             autoFocus
             inputMode="numeric"
             name="ean"
+            readOnly={paused}
             ref={inputRef}
             spellCheck={false}
             type="text"
@@ -134,7 +147,7 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
             onChange={(event) => setEan(event.target.value)}
           />
         </FormField>
-        <Button type="submit" className="scanner-form__submit">{t("scan.submit")}</Button>
+        <Button type="submit" className="scanner-form__submit" disabled={paused}>{t("scan.submit")}</Button>
       </form>
       {(error || pending > 0 || feedback) && (
         <div className="scanner-feedback-region">

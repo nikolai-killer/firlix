@@ -390,3 +390,11 @@ def test_real_authenticated_requests_keep_service_transactions_clean(
     saved = db_session.scalar(select(ScanRecord).where(ScanRecord.client_request_id == request_id))
     assert saved is not None
     assert saved.scanned_ean == item.ean
+    scan_id = saved.id
+    db_session.rollback()
+
+    undo_url = f"/api/v1/sessions/{inventory_session.id}/scans/{scan_id}"
+    assert client.delete(undo_url, headers=browser_headers).status_code == 403
+    undone = client.delete(undo_url, headers=csrf_headers)
+    assert undone.status_code == 204, undone.text
+    assert db_session.get(ScanRecord, scan_id) is None

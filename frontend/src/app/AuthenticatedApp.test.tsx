@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ScanRecord } from "../api/types";
 import { LocaleProvider } from "../i18n/LocaleContext";
 import { ThemeProvider } from "../theme/ThemeContext";
 import { AuthenticatedApp } from "./AuthenticatedApp";
@@ -428,5 +429,130 @@ describe("AuthenticatedApp", () => {
     await user.type(screen.getByRole("textbox", { name: "Barcode scannen" }), `${atlas.ean}{Enter}`);
     expect(await items.findByText("Gesamtpreis: 12,15 €")).toBeInTheDocument();
     expect(items.getByText("2 Artikel")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rückgängig" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(atlas.ean);
+  });
+
+  const atlasScan: ScanRecord = {
+    id: "scan-atlas", description: "Atlas", status: "matched", ean: "000101",
+    scannedAt: "2026-12-19T08:00:00Z",
+  };
+
+  function mockScanUndo(records: ScanRecord[]) {
+    const deletions: { id: string; csrfToken: string | null }[] = [];
+    const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const { pathname } = new URL(String(input));
+      const scansPath = "/api/v1/sessions/session-123/scans";
+      if (pathname === scansPath) return jsonResponse({ records });
+      const matched = records.filter((record) => record.status === "matched");
+      if (pathname === "/api/v1/sessions/session-123") {
+        return jsonResponse({ ...savedSession, totalScans: records.length, matchedScans: matched.length });
+      }
+      if (pathname === "/api/v1/sessions/session-123/items") {
+        return jsonResponse({ items: matched.length ? [{
+          id: "atlas", description: "Atlas", companyName: "North Star Books", articleNumber: "A-01",
+          ean: atlasScan.ean, count: matched.length, unitPrice: "4.00", summedPrice: (matched.length * 4).toFixed(2),
+        }] : [] });
+      }
+      if (pathname.startsWith(`${scansPath}/`) && init?.method === "DELETE") {
+        const id = pathname.slice(scansPath.length + 1);
+        deletions.push({ id, csrfToken: new Headers(init.headers).get("X-CSRF-Token") });
+        if (records[0]?.id !== id) {
+          return new Response(JSON.stringify({ code: "scan_undo_stale", message: "Scan changed." }), {
+            status: 409,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        records.shift();
+        return new Response(null, { status: 204 });
+      }
+      return defaultFetch(input, init);
+    });
+    return deletions;
+  }
+
+  it("confirms and repeatedly undoes individual saved scans, then disables undo when empty", async () => {
+    const records: ScanRecord[] = [
+      { id: "scan-unknown", status: "not_found", ean: "000999", scannedAt: "2026-12-19T08:02:00Z" },
+      { ...atlasScan, id: "scan-atlas-again", scannedAt: "2026-12-19T08:01:00Z" },
+      atlasScan,
+    ];
+    const deletions = mockScanUndo(records);
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="de"><ThemeProvider><AuthenticatedApp /></ThemeProvider></LocaleProvider>);
+    await user.click(await screen.findByRole("button", { name: "Spring shelves fortsetzen" }));
+
+    const undo = screen.getByRole("button", { name: "Rückgängig" });
+    expect(undo).toHaveClass("button--quiet");
+    expect(undo.nextElementSibling).toBe(screen.getByRole("button", { name: "Zusammenfassung" }));
+    await waitFor(() => expect(undo).toBeEnabled());
+    const recent = within(screen.getByRole("region", { name: "Letzte Scans" }));
+    const items = within(screen.getByRole("region", { name: "Artikel in dieser Session" }));
+    async function openUndo() {
+      await user.click(undo);
+      return screen.getByRole("dialog", { name: "Scan rückgängig machen?" });
+    }
+    async function confirm(dialog: HTMLElement) {
+      await user.click(within(dialog).getByRole("button", { name: "Rückgängig" }));
+      await waitFor(() => expect(dialog).not.toBeVisible());
+    }
+
+    let dialog = await openUndo();
+    expect(dialog).toHaveTextContent(/Nicht gefunden.*000999/);
+    await user.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    expect(undo).toHaveFocus();
+    expect(deletions).toEqual([]);
+
+    await confirm(await openUndo());
+    expect(recent.queryByText("000999")).not.toBeInTheDocument();
+    expect(items.getByText("Gesamtpreis: 8,00 €")).toBeInTheDocument();
+
+    dialog = await openUndo();
+    expect(dialog).toHaveTextContent(/Atlas.*000101/);
+    await confirm(dialog);
+    expect(recent.getByText("1 Artikel")).toBeInTheDocument();
+    expect(items.getByText("Gesamtpreis: 4,00 €")).toBeInTheDocument();
+
+    await confirm(await openUndo());
+    expect(items.getByText("Gesamtpreis: 0,00 €")).toBeInTheDocument();
+    expect(undo).toBeDisabled();
+    expect(screen.getByText("Scan rückgängig gemacht.")).toHaveAttribute("role", "status");
+    expect(deletions).toEqual(["scan-unknown", "scan-atlas-again", "scan-atlas"].map((id) => ({ id, csrfToken: "csrf" })));
+
+    await user.click(screen.getByRole("button", { name: "Zusammenfassung" }));
+    expect((await screen.findByText("Scanversuche")).parentElement).toHaveTextContent("Scanversuche0");
+    expect(screen.getByText("Treffer").parentElement).toHaveTextContent("Treffer0");
+  });
+
+  it("closes a stale confirmation and shows the actual latest scan on reopening", async () => {
+    const records = [atlasScan];
+    const deletions = mockScanUndo(records);
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="en"><ThemeProvider><AuthenticatedApp /></ThemeProvider></LocaleProvider>);
+    await user.click(await screen.findByRole("button", { name: "Continue Spring shelves" }));
+
+    const undo = screen.getByRole("button", { name: "Undo" });
+    await waitFor(() => expect(undo).toBeEnabled());
+    await user.click(undo);
+    let dialog = screen.getByRole("dialog", { name: "Undo this scan?" });
+    expect(dialog).toHaveTextContent(/Atlas.*000101/);
+
+    records.unshift({ id: "scan-ambiguous", status: "ambiguous", ean: "000102", scannedAt: "2026-12-19T08:01:00Z" });
+    await user.click(within(dialog).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(dialog).not.toBeVisible());
+    expect(screen.getByRole("alert")).toHaveTextContent("The latest scan changed. Open Undo again.");
+    expect(records).toHaveLength(2);
+
+    await user.click(undo);
+    dialog = screen.getByRole("dialog", { name: "Undo this scan?" });
+    expect(dialog).toHaveTextContent(/Ambiguous match.*000102/);
+
+    records.length = 0;
+    await user.click(within(dialog).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(dialog).not.toBeVisible());
+    expect(undo).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("There are no scans left to undo.");
+    expect(deletions).toEqual([atlasScan.id, "scan-ambiguous"].map((id) => ({ id, csrfToken: "csrf" })));
   });
 });

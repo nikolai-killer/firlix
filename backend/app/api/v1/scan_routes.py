@@ -1,16 +1,16 @@
-"""Private scan submission and recent-activity endpoints."""
+"""Private scan submission, undo, and recent-activity endpoints."""
 
 from decimal import Decimal
 import uuid
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_authenticated_operator, require_csrf
 from app.db.engine import get_db
 from app.models import ScanRecord
 from app.schemas.scans import ScanRecordResponse, ScanSubmissionRequest, ScanSubmissionResponse
-from app.services.scanning import get_scan_records, process_scan
+from app.services.scanning import get_scan_records, process_scan, undo_scan
 from app.services.session_summaries import ItemSummary, format_money
 
 router = APIRouter(dependencies=[Depends(require_authenticated_operator)])
@@ -77,6 +77,16 @@ def submit_scan(
             _summary_response(result.item_summary) if result.item_summary is not None else None
         ),
     )
+
+
+@router.delete(
+    "/sessions/{session_id}/scans/{scan_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_csrf)],
+)
+def undo_session_scan(session_id: uuid.UUID, scan_id: uuid.UUID, db: Session = Depends(get_db)) -> Response:
+    undo_scan(db, session_id=session_id, scan_id=scan_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(

@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, apiRequest, setCsrfToken } from "../api/client";
-import type { InventorySession, ItemSummaryRecord, ScanRecord } from "../api/types";
-import { Button } from "../components/Button";
+import type { InventorySession } from "../api/types";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useLocale } from "../i18n/LocaleContext";
@@ -9,15 +8,9 @@ import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } 
 import { AuthPage } from "../features/auth/AuthPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
 import { parseCatalogRoute } from "../features/catalog/catalogRoutes";
-import { Scanner } from "../features/scanning/Scanner";
-import { playFailureSound } from "../features/scanning/soundPlayer";
-import type { SoundKey } from "../features/scanning/soundOptions";
-import { NotFoundSoundSetting } from "../features/settings/NotFoundSoundSetting";
-import { ItemSummary } from "../features/sessions/ItemSummary";
-import { RecentScans } from "../features/sessions/RecentScans";
+import { ScanWorkspace } from "../features/scanning/ScanWorkspace";
 import { SessionChooser } from "../features/sessions/SessionChooser";
 import { SessionReview } from "../features/sessions/SessionReview";
-import { readSession, readSessionItems, readSessionScans } from "../features/sessions/sessionApi";
 import { AppShell, type BackendConnectionStatus, type WorkspaceView } from "./AppShell";
 
 interface AuthSessionResponse {
@@ -53,12 +46,7 @@ export function AuthenticatedApp() {
   const [activeSession, setActiveSession] = useState<InventorySession | null>(null);
   const [currentView, setCurrentView] = useState<WorkspaceView>("sessions");
   const [showReview, setShowReview] = useState(false);
-  const [records, setRecords] = useState<ScanRecord[]>([]);
-  const [items, setItems] = useState<ItemSummaryRecord[]>([]);
-  const [workspaceError, setWorkspaceError] = useState<LocalizedMessage | null>(null);
-  const [soundKey, setSoundKey] = useState<SoundKey>("fail1");
-  const soundKeyRef = useRef<SoundKey>(soundKey);
-  soundKeyRef.current = soundKey;
+  const [authError, setAuthError] = useState<LocalizedMessage | null>(null);
 
   const acceptAuthenticatedState = useCallback((token: string) => {
     setCsrfToken(token);
@@ -87,7 +75,7 @@ export function AuthenticatedApp() {
         if (!active) return;
         setConnectionStatus("disconnected");
         setAuthState("failed");
-        setWorkspaceError(reason instanceof ApiError
+        setAuthError(reason instanceof ApiError
           ? serverMessage(reason.message, reason.locale, "auth.failure.message")
           : catalogMessage("auth.failure.message"));
       });
@@ -133,34 +121,6 @@ export function AuthenticatedApp() {
     };
   }, [authState]);
 
-  useEffect(() => {
-    if (!activeSession || authState !== "signed-in") {
-      setRecords([]);
-      setItems([]);
-      return;
-    }
-    let active = true;
-    setWorkspaceError(null);
-    Promise.all([
-      readSession(activeSession.id),
-      readSessionScans(activeSession.id),
-      readSessionItems(activeSession.id),
-    ])
-      .then(([details, scanResult, itemResult]) => {
-        if (!active) return;
-        setActiveSession(details);
-        setRecords(scanResult);
-        setItems(itemResult);
-      })
-      .catch((reason: unknown) => {
-        if (!active) return;
-        setWorkspaceError(reason instanceof ApiError
-          ? serverMessage(reason.message, reason.locale, "sessions.review.loadError")
-          : catalogMessage("sessions.review.loadError"));
-      });
-    return () => { active = false; };
-  }, [activeSession?.id, authState]);
-
   function handleNewLogin(token: string) {
     acceptAuthenticatedState(token);
   }
@@ -192,20 +152,6 @@ export function AuthenticatedApp() {
     if (view === "scan" && !activeSession) setShowReview(false);
   }
 
-  const handleScanRecord = useCallback((record: ScanRecord, itemSummary?: ItemSummaryRecord) => {
-    setRecords((current) => [record, ...current.filter((existing) => existing.id !== record.id)]);
-    setActiveSession((current) => current ? {
-      ...current,
-      totalScans: current.totalScans + 1,
-      matchedScans: current.matchedScans + (record.status === "matched" ? 1 : 0),
-    } : current);
-    if (itemSummary) {
-      setItems((current) => [itemSummary, ...current.filter((item) => item.id !== itemSummary.id)]);
-    } else if (record.status === "matched" && activeSession) {
-      readSessionItems(activeSession.id).then(setItems).catch(() => undefined);
-    }
-  }, [activeSession]);
-
   async function signOut() {
     try {
       await apiRequest<void>("/auth/logout", { method: "POST" }, csrfToken);
@@ -213,8 +159,6 @@ export function AuthenticatedApp() {
       setCsrfToken(null);
       setToken("");
       setActiveSession(null);
-      setRecords([]);
-      setItems([]);
       setCurrentView("sessions");
       setShowReview(false);
       setAuthState("signed-out");
@@ -233,7 +177,7 @@ export function AuthenticatedApp() {
       <AuthStatusFrame>
         <section className="auth-panel" aria-labelledby="auth-check-error-heading">
           <h1 id="auth-check-error-heading">{t("auth.failure.title")}</h1>
-          {workspaceError && <p className="form-alert" role="alert">{displayMessage(locale, workspaceError)}</p>}
+          {authError && <p className="form-alert" role="alert">{displayMessage(locale, authError)}</p>}
           <p>{t("auth.failure.message")}</p>
         </section>
       </AuthStatusFrame>
@@ -252,9 +196,6 @@ export function AuthenticatedApp() {
         onBack={() => setShowReview(false)}
         onDeleted={() => {
           setActiveSession(null);
-          setRecords([]);
-          setItems([]);
-          setWorkspaceError(null);
           setShowReview(false);
         }}
       />
@@ -269,38 +210,12 @@ export function AuthenticatedApp() {
     );
   } else {
     content = (
-      <div className="scan-workspace">
-        <header className="page-heading page-heading--with-action">
-          <div>
-            <h1>{activeSession.name}</h1>
-          </div>
-          <div className="page-heading__actions">
-            <Button type="button" variant="secondary" onClick={() => handleReviewSession(activeSession)}>{t("shell.scan.reviewSession")}</Button>
-          </div>
-        </header>
-        {workspaceError && <p className="form-alert" role="alert">{displayMessage(locale, workspaceError)}</p>}
-        <div className="scan-layout">
-          <div className="scan-layout__primary">
-            <Scanner
-              key={activeSession.id}
-              sessionId={activeSession.id}
-              csrfToken={csrfToken}
-              onRecord={handleScanRecord}
-              onUnsuccessfulScan={() => playFailureSound(soundKeyRef.current)}
-              headerAccessory={(
-                <NotFoundSoundSetting csrfToken={csrfToken} onSoundChange={(key) => {
-                  soundKeyRef.current = key;
-                  setSoundKey(key);
-                }} />
-              )}
-            />
-            <ItemSummary items={items} view="scan" />
-          </div>
-          <aside className="scan-layout__aside" aria-label={t("shell.scan.toolsLabel")}>
-            <RecentScans records={records} showIntro={false} />
-          </aside>
-        </div>
-      </div>
+      <ScanWorkspace
+        key={activeSession.id}
+        session={activeSession}
+        csrfToken={csrfToken}
+        onReview={() => handleReviewSession(activeSession)}
+      />
     );
   }
 

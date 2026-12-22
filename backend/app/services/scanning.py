@@ -1,11 +1,11 @@
-"""Atomic scan resolution and idempotent event persistence."""
+"""Atomic scan resolution, scan undo, and idempotent event persistence."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal, ROUND_HALF_UP
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -42,7 +42,7 @@ def process_scan(
 
     try:
         with db.begin():
-            inventory_session = db.get(InventorySession, session_id)
+            inventory_session = _locked_inventory_session(db, session_id)
             if inventory_session is None:
                 raise AppError(404, "not_found", translate("scanning.session_not_found"))
 
@@ -125,17 +125,53 @@ def process_scan(
         ) from error
 
 
+def undo_scan(
+    db: Session,
+    *,
+    session_id: uuid.UUID,
+    scan_id: uuid.UUID,
+) -> None:
+    """Delete the latest scan attempt only if it is the confirmed target."""
+
+    try:
+        with db.begin():
+            inventory_session = _locked_inventory_session(db, session_id)
+            if inventory_session is None:
+                raise AppError(404, "not_found", translate("scanning.session_not_found"))
+
+            latest = db.scalar(_ordered_scans(session_id).limit(1).with_for_update())
+            if latest is None or latest.id != scan_id:
+                raise AppError(409, "scan_undo_stale", translate("scanning.scan_undo_stale"))
+
+            db.delete(latest)
+            inventory_session.updated_at = datetime.now(UTC)
+    except SQLAlchemyError as error:
+        db.rollback()
+        raise AppError(
+            503,
+            "service_unavailable",
+            translate("scanning.undo_unavailable"),
+        ) from error
+
+
 def get_scan_records(db: Session, session_id: uuid.UUID) -> list[ScanRecord]:
     """Return one session's activity newest first with deterministic ties."""
 
     if db.get(InventorySession, session_id) is None:
         raise AppError(404, "not_found", translate("scanning.session_not_found"))
-    return list(
-        db.scalars(
-            select(ScanRecord)
-            .where(ScanRecord.session_id == session_id)
-            .order_by(ScanRecord.scanned_at.desc(), ScanRecord.id.desc())
-        ).all()
+    return list(db.scalars(_ordered_scans(session_id)).all())
+
+
+def _locked_inventory_session(db: Session, session_id: uuid.UUID) -> InventorySession | None:
+    # Use the same lock for submissions and undos so the latest check holds until commit.
+    return db.get(InventorySession, session_id, with_for_update=True)
+
+
+def _ordered_scans(session_id: uuid.UUID) -> Select[tuple[ScanRecord]]:
+    return (
+        select(ScanRecord)
+        .where(ScanRecord.session_id == session_id)
+        .order_by(ScanRecord.scanned_at.desc(), ScanRecord.id.desc())
     )
 
 

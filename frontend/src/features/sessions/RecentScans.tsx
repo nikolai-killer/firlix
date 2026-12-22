@@ -1,5 +1,6 @@
 import type { ScanRecord } from "../../api/types";
 import { useLocale } from "../../i18n/LocaleContext";
+import { scanResultLabel } from "../scanning/scanResultLabel";
 
 interface RecentScansProps {
   records: ScanRecord[];
@@ -28,13 +29,6 @@ function groupScans(records: ScanRecord[]): ScanGroup[] {
   }
 
   return groups;
-}
-
-function scanLabel(record: ScanRecord, t: ReturnType<typeof useLocale>["t"]): string {
-  if (record.status === "matched") {
-    return record.itemSummary?.description ?? record.description ?? t("sessions.recentScans.catalogItem");
-  }
-  return record.status === "not_found" ? t("sessions.recentScans.notFound") : t("sessions.recentScans.ambiguous");
 }
 
 function scanDetail(record: ScanRecord, t: ReturnType<typeof useLocale>["t"]): string | undefined {
@@ -66,10 +60,10 @@ export function RecentScans({ records, showIntro = true }: RecentScansProps) {
             return (
               <li className={`scan-entry scan-entry--${record.status}`} key={record.id}>
                 <div className="scan-entry__main">
-                  {record.status === "matched" && <span className="scan-entry__result">{scanLabel(record, t)}</span>}
+                  {record.status === "matched" && <span className="scan-entry__result">{scanResultLabel(record, t)}</span>}
                   {record.status === "matched" && detail && <span className="scan-entry__detail">{detail}</span>}
                   <span className="scan-entry__ean number-text">{record.ean}</span>
-                  {record.status !== "matched" && <span className="scan-entry__result">{scanLabel(record, t)}</span>}
+                  {record.status !== "matched" && <span className="scan-entry__result">{scanResultLabel(record, t)}</span>}
                   {record.status !== "matched" && count > 1 && (
                     <span className="scan-entry__count">
                       {t("sessions.recentScans.count.other", { count: formatNumber(count) })}

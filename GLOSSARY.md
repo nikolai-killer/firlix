@@ -18,6 +18,9 @@ A named unit of work in which an operator records barcode scans while counting i
 ## Scan attempt
 One barcode submission during an inventory-count session. Re-scanning the same barcode is a separate attempt. An attempt is matched, not found, or ambiguous.
 
+## Scan undo
+The removal of the most recent scan attempt from an inventory-count session. Each undo removes one attempt, even when the same barcode was scanned repeatedly.
+
 ## Matched scan
 A scan attempt resolved to one catalog item. Matched scans contribute to that item's count and the session summary.
 

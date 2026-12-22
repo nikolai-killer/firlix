@@ -199,3 +199,49 @@ def test_export_filename_is_portable(private_api, db_session, browser_headers, s
     assert unquote(disposition.split("; filename*=UTF-8''", 1)[1]) == filename
     db_session.refresh(inventory_session)
     assert inventory_session.name == session_name
+
+
+def test_undo_updates_session_counts_and_export(private_api, db_session, browser_headers):
+    inventory_session = make_inventory_session(db_session)
+    company = make_company(db_session, discount_percent=Decimal("25"))
+    item = make_catalog_item(
+        db_session,
+        company,
+        article_number="ART-UNDO",
+        description="Undo item",
+        ean="00042",
+        netto_price=Decimal("10.00"),
+    )
+    db_session.commit()
+
+    first = _scan(private_api, browser_headers, inventory_session.id, item.ean)
+    private_api.post(
+        f"/api/v1/sessions/{inventory_session.id}/scans",
+        json={"requestId": str(uuid.uuid4()), "ean": "00123"},
+        headers=_mutation_headers(browser_headers),
+    )
+    second = _scan(private_api, browser_headers, inventory_session.id, item.ean)
+
+    undo_response = private_api.delete(
+        f"/api/v1/sessions/{inventory_session.id}/scans/{second['record']['id']}",
+        headers=_mutation_headers(browser_headers),
+    )
+    assert undo_response.status_code == 204
+
+    session_response = private_api.get(f"/api/v1/sessions/{inventory_session.id}", headers=browser_headers)
+    assert session_response.status_code == 200
+    assert session_response.json()["totalScans"] == 2
+    assert session_response.json()["matchedScans"] == 1
+
+    export_response = private_api.get(
+        f"/api/v1/sessions/{inventory_session.id}/export.csv",
+        headers={**browser_headers, "Accept-Language": "en"},
+    )
+    assert export_response.status_code == 200
+    rows = list(csv.reader(io.StringIO(export_response.content.decode("utf-8-sig"), newline=""), delimiter=";"))
+    assert rows[1][3] == "Undo item"
+    assert rows[1][5:] == ["1", "7.50"]
+    assert rows[-1] == ["", "", "", "", "", "Gesamtpreis:", "7.50"]
+    db_session.expire_all()
+    assert db_session.get(ScanRecord, uuid.UUID(second["record"]["id"])) is None
+    assert db_session.get(ScanRecord, uuid.UUID(first["record"]["id"])) is not None
