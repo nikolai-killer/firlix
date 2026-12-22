@@ -363,7 +363,7 @@ describe("AuthenticatedApp", () => {
     expect(await screen.findByText("Lieferant erstellt.")).toHaveAttribute("role", "status");
   });
 
-  it("uses the active session name as the scan heading without subtext", async () => {
+  it("uses the active session name as the scan heading and continues scanning from the summary", async () => {
     const user = userEvent.setup();
     render(
       <LocaleProvider initialLocale="en">
@@ -379,6 +379,43 @@ describe("AuthenticatedApp", () => {
     expect(screen.queryByText("Each barcode is saved to Spring shelves in the order it is entered.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Summary" })).toBeInTheDocument();
     expect(screen.getByText("Total price: €0.00")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Summary" }));
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByRole("textbox", { name: "Scan a barcode" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: savedSession.name })).toBeInTheDocument();
+  });
+
+  it("continues scanning a different saved session from its summary", async () => {
+    const otherSession = { ...savedSession, id: "session-456", name: "Autumn shelves", totalScans: 1, matchedScans: 0 };
+    const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/api/v1/sessions") return jsonResponse({ sessions: [savedSession, otherSession] });
+      if (pathname === "/api/v1/sessions/session-456") return jsonResponse(otherSession);
+      if (pathname === "/api/v1/sessions/session-456/items") return jsonResponse({ items: [] });
+      if (pathname === "/api/v1/sessions/session-456/scans") return jsonResponse({ records: [
+        { id: "scan-autumn", status: "not_found", ean: "000999", scannedAt: "2026-12-19T10:00:00Z" },
+      ] });
+      return defaultFetch(input, init);
+    });
+
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="de"><ThemeProvider><AuthenticatedApp /></ThemeProvider></LocaleProvider>);
+    await user.click(await screen.findByRole("button", { name: "Spring shelves fortsetzen" }));
+    expect(screen.getByRole("heading", { level: 1, name: savedSession.name })).toBeInTheDocument();
+
+    const sidebar = within(screen.getByRole("complementary", { name: "Anwendungsnavigation" }));
+    await user.click(sidebar.getByRole("button", { name: "Sessions" }));
+    const otherSessionHeading = await screen.findByRole("heading", { name: otherSession.name });
+    await user.click(within(otherSessionHeading.closest("li")!).getByRole("button", { name: "Zusammenfassung" }));
+    await user.click(await screen.findByRole("button", { name: "Fortsetzen" }));
+
+    expect(await screen.findByRole("textbox", { name: "Barcode scannen" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: otherSession.name })).toBeInTheDocument();
+    expect(sidebar.getByRole("button", { name: "Scannen" })).toHaveAttribute("aria-current", "page");
+    expect(await within(screen.getByRole("region", { name: "Letzte Scans" })).findByText("000999")).toBeInTheDocument();
   });
 
   it("shows the matched price total on the live scan page and updates it after a scan", async () => {

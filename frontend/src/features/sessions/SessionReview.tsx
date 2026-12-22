@@ -12,7 +12,7 @@ import { deleteSession, exportSession, readSession, readSessionItems, readSessio
 interface SessionReviewProps {
   session: InventorySession;
   csrfToken: string;
-  onBack: () => void;
+  onContinue: () => void;
   onDeleted: () => void;
 }
 
@@ -23,7 +23,7 @@ async function loadReview(sessionId: string) {
   return { sessionDetails, records, items };
 }
 
-export function SessionReview({ session, csrfToken, onBack, onDeleted }: SessionReviewProps) {
+export function SessionReview({ session, csrfToken, onContinue, onDeleted }: SessionReviewProps) {
   const { locale, t, formatDate, formatNumber } = useLocale();
   const [{ sessionDetails, records, items }, setReview] = useState<Awaited<ReturnType<typeof loadReview>>>({
     sessionDetails: session, records: [], items: [],
@@ -143,7 +143,7 @@ export function SessionReview({ session, csrfToken, onBack, onDeleted }: Session
           <p>{t("sessions.review.subtitle", { createdAt: formatDate(sessionDetails.createdAt, { dateStyle: "medium" }) })}</p>
         </div>
         <div className="page-heading__actions">
-          <Button type="button" variant="secondary" onClick={onBack}>{t("sessions.review.back")}</Button>
+          <Button type="button" variant="secondary" onClick={onContinue}>{t("sessions.review.continue")}</Button>
           <Button type="button" onClick={() => void handleExport()} disabled={exporting}>
             {exporting ? t("sessions.review.preparing") : t("sessions.review.download")}
           </Button>

@@ -194,7 +194,7 @@ export function AuthenticatedApp() {
         key={activeSession.id}
         session={activeSession}
         csrfToken={csrfToken}
-        onBack={() => setShowReview(false)}
+        onContinue={() => handleSessionSelected(activeSession)}
         onDeleted={() => {
           setActiveSession(null);
           setShowReview(false);

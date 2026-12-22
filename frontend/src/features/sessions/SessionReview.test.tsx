@@ -81,7 +81,7 @@ function mockCountCorrectionApi(initialCount: number, correct: (request: Correct
 }
 
 function renderReview() {
-  render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
+  render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onContinue={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
 }
 
 describe("SessionReview", () => {
@@ -128,7 +128,7 @@ describe("SessionReview", () => {
       downloads.push({ filename: this.download, attached: this.isConnected });
     });
 
-    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onContinue={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
 
     expect(await screen.findByRole("heading", { name: "Friday count" })).toBeInTheDocument();
     expect(await screen.findByRole("table", { name: /matched items and scan-time price totals/i })).toBeInTheDocument();
@@ -278,20 +278,20 @@ describe("SessionReview", () => {
     expect(screen.getByText("Matched scans").parentElement).toHaveTextContent("2");
   });
 
-  it("returns to the chooser without losing the signed-in session context", async () => {
+  it("calls onContinue when the operator chooses to resume scanning", async () => {
     mockSessionReviewApi();
-    const onBack = vi.fn();
+    const onContinue = vi.fn();
     const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={onBack} onDeleted={vi.fn()} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onContinue={onContinue} onDeleted={vi.fn()} /></LocaleProvider>);
 
-    await user.click(await screen.findByRole("button", { name: /back to sessions/i }));
-    expect(onBack).toHaveBeenCalledTimes(1);
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(onContinue).toHaveBeenCalledTimes(1);
   });
 
   it("asks for confirmation in an in-page dialog before deleting a session", async () => {
     mockSessionReviewApi();
     const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onContinue={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /delete session/i }));
     const dialog = screen.getByRole("dialog", { name: /delete this session permanently/i });
@@ -308,7 +308,7 @@ describe("SessionReview", () => {
     mockSessionReviewApi({ deleteSucceeds: true });
     const onDeleted = vi.fn();
     const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={onDeleted} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onContinue={vi.fn()} onDeleted={onDeleted} /></LocaleProvider>);
 
     await user.click(await screen.findByRole("button", { name: /delete session/i }));
     const dialog = screen.getByRole("dialog", { name: /delete this session permanently/i });
