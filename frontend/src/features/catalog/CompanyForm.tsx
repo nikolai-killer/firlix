@@ -16,26 +16,27 @@ interface CompanyFormProps {
 }
 
 function isValidPriorityValue(value: string) {
-  const trimmed = value.trim();
-  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) return false;
-  const numeric = Number(trimmed);
-  if (!Number.isFinite(numeric) || numeric <= 0) return false;
-  const [, fraction = ""] = trimmed.split(".");
-  return fraction.length <= 2;
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value)) return false;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric > 0;
 }
 
 export function CompanyForm({ company, csrfToken, defaultPriority = "1", onSaved, onCancel }: CompanyFormProps) {
-  const { locale, t } = useLocale();
+  const { locale, t, formatNumber } = useLocale();
   const [name, setName] = useState(company?.name ?? "");
   const [discountPercent, setDiscountPercent] = useState(company ? String(company.discountPercent) : "0");
-  const [priority, setPriority] = useState(company ? String(company.priority) : defaultPriority);
+  const [priorityDraft, setPriorityDraft] = useState<string | null>(null);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [saving, setSaving] = useState(false);
+  // Keep all stored fractional digits without displaying insignificant zero padding.
+  const priority = priorityDraft ?? (company
+    ? formatNumber(company.priority, { useGrouping: false, maximumFractionDigits: 4 })
+    : defaultPriority);
 
   useEffect(() => {
     setName(company?.name ?? "");
     setDiscountPercent(company ? String(company.discountPercent) : "0");
-    setPriority(company ? String(company.priority) : defaultPriority);
+    setPriorityDraft(null);
     setError(null);
   }, [company?.id, company?.name, company?.discountPercent, company?.priority, defaultPriority]);
 
@@ -43,7 +44,7 @@ export function CompanyForm({ company, csrfToken, defaultPriority = "1", onSaved
     event.preventDefault();
     const cleanName = name.trim();
     const discount = Number(discountPercent);
-    const priorityValue = priority.trim();
+    const priorityValue = priority.trim().replace(",", ".");
     if (!cleanName) {
       setError(catalogMessage("catalog.companyForm.error.name"));
       return;
@@ -105,11 +106,11 @@ export function CompanyForm({ company, csrfToken, defaultPriority = "1", onSaved
             <input
               id="company-priority"
               name="priority"
-              type="number"
-              step="any"
+              type="text"
+              inputMode="decimal"
               required
               value={priority}
-              onChange={(event) => setPriority(event.target.value)}
+              onChange={(event) => setPriorityDraft(event.target.value)}
             />
           </FormField>
         </div>

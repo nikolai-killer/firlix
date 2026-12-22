@@ -10,7 +10,7 @@ function jsonResponse(body: unknown) {
 
 const suppliers = [
   { id: "company-woodland", name: "Woodland Press", discountPercent: "15", priority: "9", itemCount: 1 },
-  { id: "company-north-star", name: "North Star Books", discountPercent: "12.50", priority: "1.5", itemCount: 2 },
+  { id: "company-north-star", name: "North Star Books", discountPercent: "12.50", priority: "1.5000", itemCount: 2 },
   { id: "company-lantern", name: "Little Lantern", discountPercent: "0.00", priority: "2", itemCount: 0 },
 ];
 
@@ -107,7 +107,7 @@ describe("CatalogPage", () => {
     await user.click(within(row).getByRole("cell", { name: "1.5" }));
     expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
     expect(await screen.findByRole("textbox", { name: /supplier name/i })).toHaveValue("North Star Books");
-    expect(screen.getByRole("spinbutton", { name: /priority/i })).toHaveValue(1.5);
+    expect(screen.getByLabelText(/priority/i)).toHaveValue("1.5");
     expect(screen.getByRole("heading", { name: /supplier items/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /import supplier file/i })).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /atlas/i })).toBeInTheDocument();
@@ -143,6 +143,28 @@ describe("CatalogPage", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a German Supplier edit with an untouched, localized priority", async () => {
+    mockCatalogFetch();
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ companies: [{ ...suppliers[1], priority: "1234.5000" }] }));
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="de"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
+
+    await user.click(await screen.findByRole("link", { name: "North Star Books" }));
+    expect(screen.getByLabelText("Priorität")).toHaveValue("1234,5");
+    const nameInput = screen.getByLabelText("Lieferantenname");
+    await user.type(nameInput, " Updated");
+    await user.click(screen.getByRole("button", { name: "Lieferant speichern" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(/lieferantendetails gespeichert/i);
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/companies\/company-north-star$/),
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ name: "North Star Books Updated", discountPercent: "12.50", priority: "1234.5" }),
+      }),
+    );
   });
 
   it("supports supplier editing, import access, and item removal feedback", async () => {

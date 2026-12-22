@@ -151,8 +151,8 @@ describe("AuthenticatedApp", () => {
     const createdSupplier = {
       id: "company-new",
       name: "Riverbank Books",
-      discountPercent: "12",
-      priority: "10",
+      discountPercent: "0",
+      priority: "10.2500",
       itemCount: 0,
     };
     const creationRequests: RequestInit[] = [];
@@ -181,7 +181,7 @@ describe("AuthenticatedApp", () => {
     const dialog = screen.getByRole("dialog", { name: "Add a supplier" });
     expect(within(dialog).getByRole("textbox", { name: "Supplier name" })).toBeInTheDocument();
     expect(within(dialog).getByRole("spinbutton", { name: "Discount (%)" })).toHaveValue(0);
-    expect(within(dialog).getByRole("spinbutton", { name: "Priority" })).toHaveValue(10);
+    expect(within(dialog).getByLabelText("Priority")).toHaveValue("10");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -203,6 +203,9 @@ describe("AuthenticatedApp", () => {
     const finalDialog = screen.getByRole("dialog", { name: "Add a supplier" });
     const finalNameInput = within(finalDialog).getByRole("textbox", { name: "Supplier name" });
     await user.type(finalNameInput, createdSupplier.name);
+    const priorityInput = within(finalDialog).getByLabelText("Priority");
+    await user.clear(priorityInput);
+    await user.type(priorityInput, "10,25");
     await user.click(within(finalDialog).getByRole("button", { name: "Create supplier" }));
 
     expect(await screen.findByRole("textbox", { name: "Supplier name" })).toHaveValue(createdSupplier.name);
@@ -210,7 +213,7 @@ describe("AuthenticatedApp", () => {
     expect(await screen.findByText("Supplier created.")).toHaveAttribute("role", "status");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(creationRequests).toHaveLength(1);
-    expect(creationRequests[0].body).toBe(JSON.stringify({ name: createdSupplier.name, discountPercent: "0", priority: "10" }));
+    expect(creationRequests[0].body).toBe(JSON.stringify({ name: createdSupplier.name, discountPercent: "0", priority: "10.25" }));
   });
 
   it("confirms and cancels supplier deletion from both the overview and detail", async () => {
@@ -346,7 +349,7 @@ describe("AuthenticatedApp", () => {
     const dialog = screen.getByRole("dialog", { name: "Lieferant hinzufügen" });
     const nameInput = within(dialog).getByRole("textbox", { name: "Lieferantenname" });
     expect(within(dialog).getByRole("spinbutton", { name: "Rabatt (%)" })).toHaveValue(0);
-    expect(within(dialog).getByRole("spinbutton", { name: "Priorität" })).toHaveValue(10);
+    expect(within(dialog).getByLabelText("Priorität")).toHaveValue("10");
     await user.type(nameInput, " ");
     await user.click(within(dialog).getByRole("button", { name: "Lieferant erstellen" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Gib einen Lieferantennamen ein.");

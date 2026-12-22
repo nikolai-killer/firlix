@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n/LocaleContext";
 import { CompanyForm } from "./CompanyForm";
 import { saveCompany } from "./catalogApi";
@@ -10,6 +10,10 @@ vi.mock("./catalogApi", () => ({
 }));
 
 describe("CompanyForm", () => {
+  beforeEach(() => {
+    vi.mocked(saveCompany).mockReset();
+  });
+
   it("uses the passed default priority for new suppliers and submits valid decimals", async () => {
     vi.mocked(saveCompany).mockResolvedValue({
       id: "company-new",
@@ -27,11 +31,12 @@ describe("CompanyForm", () => {
       </LocaleProvider>,
     );
 
-    expect(screen.getByRole("spinbutton", { name: /priority/i })).toHaveValue(10);
+    const priorityInput = screen.getByLabelText(/priority/i);
+    expect(priorityInput).toHaveValue("10");
     await user.type(screen.getByRole("textbox", { name: /supplier name/i }), "Little Lantern");
     await user.type(screen.getByRole("spinbutton", { name: /discount/i }), "5");
-    await user.clear(screen.getByRole("spinbutton", { name: /priority/i }));
-    await user.type(screen.getByRole("spinbutton", { name: /priority/i }), "0.29");
+    await user.clear(priorityInput);
+    await user.type(priorityInput, "0.29");
     await user.click(screen.getByRole("button", { name: /create supplier/i }));
 
     expect(saveCompany).toHaveBeenCalledWith(
@@ -42,7 +47,7 @@ describe("CompanyForm", () => {
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ priority: "10.00" }), true);
   });
 
-  it("rejects priorities with more than two fractional digits", async () => {
+  it.each(["1.234", "1,000", "1.234,56", "1,2,3"])("rejects the invalid priority %s", async (value) => {
     const onSaved = vi.fn();
     const user = userEvent.setup();
 
@@ -53,9 +58,9 @@ describe("CompanyForm", () => {
     );
 
     await user.type(screen.getByRole("textbox", { name: /lieferantenname/i }), "Little Lantern");
-    await user.type(screen.getByRole("spinbutton", { name: /rabatt/i }), "5");
-    await user.clear(screen.getByRole("spinbutton", { name: /priorität/i }));
-    await user.type(screen.getByRole("spinbutton", { name: /priorität/i }), "1.234");
+    const priorityInput = screen.getByLabelText(/priorität/i);
+    await user.clear(priorityInput);
+    await user.type(priorityInput, value);
     await user.click(screen.getByRole("button", { name: /lieferant erstellen/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/höchstens zwei nachkommastellen/i);
