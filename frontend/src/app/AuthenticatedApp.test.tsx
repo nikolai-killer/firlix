@@ -107,9 +107,32 @@ describe("AuthenticatedApp", () => {
     expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
   });
 
-  it("reports unavailable suppliers and links back to the overview", async () => {
-    window.history.replaceState(null, "", "/catalog/suppliers/company-missing");
+  it("opens the overview from Supplier details using the sidebar Katalog button", async () => {
+    window.history.replaceState(null, "", "/catalog/suppliers/company-north-star");
     const user = userEvent.setup();
+    render(
+      <LocaleProvider initialLocale="de">
+        <ThemeProvider>
+          <AuthenticatedApp />
+        </ThemeProvider>
+      </LocaleProvider>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "North Star Books" })).toBeInTheDocument();
+    const sidebar = screen.getByRole("complementary");
+    await user.click(within(sidebar).getByRole("button", { name: "Katalog" }));
+
+    expect(await screen.findByRole("table", { name: "Lieferanten" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/catalog");
+  });
+
+  it.each([
+    "/catalog/suppliers/company-missing",
+    "/catalog/suppliers/company-north-star/extra",
+    "/catalog/suppliers/%ZZ",
+  ])("falls back to the overview from %s", async (path) => {
+    window.history.replaceState(null, "", path);
+    const historyLength = window.history.length;
     render(
       <LocaleProvider initialLocale="en">
         <ThemeProvider>
@@ -118,13 +141,9 @@ describe("AuthenticatedApp", () => {
       </LocaleProvider>,
     );
 
-    expect(await screen.findByRole("heading", { name: /supplier unavailable/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /back to suppliers/i })).toBeInTheDocument();
-    expect(window.location.pathname).toBe("/catalog/suppliers/company-missing");
-
-    await user.click(screen.getByRole("link", { name: /back to suppliers/i }));
+    expect(await screen.findByRole("table", { name: "Suppliers" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/catalog");
-    expect(await screen.findByRole("link", { name: "North Star Books" })).toBeInTheDocument();
+    expect(window.history.length).toBe(historyLength);
   });
 
   it("creates a supplier from the overview and opens its details", async () => {
@@ -222,17 +241,17 @@ describe("AuthenticatedApp", () => {
     );
 
     await user.click((await screen.findAllByRole("button", { name: "Catalog" }))[0]);
-    await user.click(await screen.findByRole("button", { name: "Permanently delete supplier North Star Books" }));
+    await user.click(await screen.findByRole("button", { name: /delete north star books/i }));
 
     expect(window.location.pathname).toBe("/catalog");
     let dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
-    expect(dialog).toHaveTextContent(/north star books.*catalog items.*matched scan history.*session-summary counts.*not[- ]found and ambiguous.*remain recorded/i);
+    expect(dialog).toHaveTextContent(/north star books.*catalog items.*matched scan history.*session-summary counts.*cannot be undone/i);
     await user.click(within(dialog).getByRole("button", { name: "Keep supplier" }));
     expect(window.location.pathname).toBe("/catalog");
     expect(screen.getByRole("link", { name: "North Star Books" })).toBeInTheDocument();
     expect(deleteRequests).toEqual([]);
 
-    await user.click(screen.getByRole("button", { name: "Permanently delete supplier North Star Books" }));
+    await user.click(screen.getByRole("button", { name: /delete north star books/i }));
     dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
     await user.click(within(dialog).getByRole("button", { name: "Delete supplier permanently" }));
     await waitFor(() => expect(deleteRequests).toEqual(["company-north-star"]));
@@ -242,14 +261,14 @@ describe("AuthenticatedApp", () => {
 
     await user.click(screen.getByRole("link", { name: "Little Lantern" }));
     expect(window.location.pathname).toBe("/catalog/suppliers/company-lantern");
-    await user.click(await screen.findByRole("button", { name: "Permanently delete supplier Little Lantern" }));
+    await user.click(await screen.findByRole("button", { name: /delete little lantern/i }));
     dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
     await user.click(within(dialog).getByRole("button", { name: "Keep supplier" }));
     expect(window.location.pathname).toBe("/catalog/suppliers/company-lantern");
     expect(screen.getByRole("textbox", { name: "Supplier name" })).toHaveValue("Little Lantern");
     expect(deleteRequests).toEqual(["company-north-star"]);
 
-    await user.click(screen.getByRole("button", { name: "Permanently delete supplier Little Lantern" }));
+    await user.click(screen.getByRole("button", { name: /delete little lantern/i }));
     dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
     await user.click(within(dialog).getByRole("button", { name: "Delete supplier permanently" }));
     await waitFor(() => expect(window.location.pathname).toBe("/catalog"));
@@ -284,7 +303,7 @@ describe("AuthenticatedApp", () => {
     );
 
     await user.click((await screen.findAllByRole("button", { name: "Catalog" }))[0]);
-    await user.click(await screen.findByRole("button", { name: "Permanently delete supplier North Star Books" }));
+    await user.click(await screen.findByRole("button", { name: /delete north star books/i }));
     const dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
     await user.click(within(dialog).getByRole("button", { name: "Delete supplier permanently" }));
 

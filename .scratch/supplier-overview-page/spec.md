@@ -84,4 +84,4 @@ Supplier deletion remains permanent and keeps its current data consequences. The
 
 - This spec covers the Catalog navigation and presentation workflow; it does not reopen the resolved supplier-priority or supplier-deletion decisions recorded in earlier work.
 - The current UI keeps the selected supplier locally on the Catalog page and has no nested supplier route. The addressable detail URL and refresh restoration are new navigation behavior; the existing supplier and item APIs are sufficient for the supplier data operations.
-- If a detail URL refers to a supplier that no longer exists, present a clear unavailable state and a path back to the overview rather than showing stale supplier details.
+- The Catalog navigation button opens the overview even from Supplier details. Malformed catalog paths and detail URLs for missing suppliers fall back to `/catalog`, replacing the invalid history entry rather than adding a new one.

@@ -69,6 +69,13 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   );
   const companyToDelete = companies.find((company) => company.id === deleteCompanyId) ?? null;
   const defaultPriority = useMemo(() => nextDefaultPriority(sortedCompanies), [sortedCompanies]);
+  const missingSupplier = companiesLoaded && selectedCompanyId !== null && !selectedCompany;
+
+  useEffect(() => {
+    if (!missingSupplier) return;
+    window.history.replaceState(null, "", "/catalog");
+    setSelectedCompanyId(null);
+  }, [missingSupplier]);
 
   useEffect(() => {
     const dialog = addDialogRef.current;
@@ -255,7 +262,6 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
 
   const isDetailRequest = selectedCompanyId !== null;
   const showOverview = !isDetailRequest && companiesLoaded;
-  const unavailableSupplier = isDetailRequest && companiesLoaded && !selectedCompany;
   const priorityFormat = new Intl.NumberFormat(locale);
   const discountFormat = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 });
 
@@ -276,11 +282,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
               {t("catalog.detail.back")}
             </a>
           )}
-          <h1>
-            {selectedCompany?.name
-              ?? (unavailableSupplier ? t("catalog.detail.unavailable.title") : t("catalog.page.title"))}
-          </h1>
-          {unavailableSupplier && <p>{t("catalog.detail.unavailable.description")}</p>}
+          <h1>{selectedCompany?.name ?? t("catalog.page.title")}</h1>
         </div>
         {showOverview && (
           <div className="page-heading__actions">

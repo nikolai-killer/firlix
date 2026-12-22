@@ -359,6 +359,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .scanner-panel__heading h2 { margin: 0; }
 .scanner-panel__tools { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 12px; }
 .scanner-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.scanner-form .form-field { gap: 4px; }
+.scanner-form__label { pointer-events: none; }
 .scanner-form .form-field input { min-height: 52px; font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: 0.025em; }
 .scanner-form__submit { min-width: 110px; min-height: 52px; }
 .scanner-feedback-region { margin-top: 8px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }

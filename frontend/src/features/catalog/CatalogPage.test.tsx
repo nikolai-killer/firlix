@@ -217,7 +217,7 @@ describe("CatalogPage", () => {
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
     const row = await screen.findByRole("row", { name: /north star books/i });
-    const removeButton = within(row).getByRole("button", { name: "Permanently delete supplier North Star Books" });
+    const removeButton = within(row).getByRole("button", { name: /delete north star books/i });
     expect(removeButton).toHaveTextContent(/^$/);
     await user.click(removeButton);
 
@@ -240,7 +240,7 @@ describe("CatalogPage", () => {
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
     await user.click(await screen.findByRole("link", { name: "North Star Books" }));
-    await user.click(await screen.findByRole("button", { name: /permanently delete supplier north star books/i }));
+    await user.click(await screen.findByRole("button", { name: /delete north star books/i }));
 
     const dialog = await screen.findByRole("dialog", { name: /permanently delete this supplier/i });
     expect(dialog).toHaveTextContent(/north star books.*catalog items.*session-summary counts.*cannot be undone/i);
@@ -265,7 +265,7 @@ describe("CatalogPage", () => {
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
     await user.click(await screen.findByRole("link", { name: "North Star Books" }));
-    await user.click(await screen.findByRole("button", { name: /permanently delete supplier north star books/i }));
+    await user.click(await screen.findByRole("button", { name: /delete north star books/i }));
     const dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
     await user.click(within(dialog).getByRole("button", { name: /keep supplier/i }));
 
@@ -273,7 +273,7 @@ describe("CatalogPage", () => {
     expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
     expect(screen.getByRole("textbox", { name: /supplier name/i })).toHaveValue("North Star Books");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /permanently delete supplier north star books/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /delete north star books/i })).toBeInTheDocument();
   });
 
 });

@@ -121,11 +121,10 @@ export function Scanner({ sessionId, csrfToken, onRecord, onUnsuccessfulScan, he
         </div>
       </div>
       <form className="scanner-form" onSubmit={handleSubmit}>
-        <FormField id="scan-ean" label={t("scan.label")}>
+        <FormField id="scan-ean" label={t("scan.title")} labelClassName="visually-hidden">
           <input
             autoComplete="off"
             autoFocus
-            id="scan-ean"
             inputMode="numeric"
             name="ean"
             ref={inputRef}

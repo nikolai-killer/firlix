@@ -27,8 +27,10 @@ interface AuthSessionResponse {
 
 type AuthState = "checking" | "signed-out" | "signed-in" | "failed";
 
-function initialViewFromLocation(): WorkspaceView {
-  return parseCatalogRoute(window.location.pathname) ? "catalog" : "sessions";
+function workspaceViewFromLocation(): WorkspaceView {
+  const route = parseCatalogRoute(window.location.pathname);
+  if (route?.kind === "invalid") window.history.replaceState(null, "", "/catalog");
+  return route ? "catalog" : "sessions";
 }
 
 function AuthStatusFrame({ children }: { children: ReactNode }) {
@@ -63,7 +65,7 @@ export function AuthenticatedApp() {
     setToken(token);
     setConnectionStatus("connected");
     setAuthState("signed-in");
-    setCurrentView(initialViewFromLocation());
+    setCurrentView(workspaceViewFromLocation());
     setShowReview(false);
   }, []);
 
@@ -94,7 +96,7 @@ export function AuthenticatedApp() {
 
   useEffect(() => {
     function syncWorkspaceViewWithLocation() {
-      if (parseCatalogRoute(window.location.pathname) !== null) {
+      if (workspaceViewFromLocation() === "catalog") {
         setCurrentView("catalog");
         setShowReview(false);
       } else if (currentView === "catalog") {
@@ -176,9 +178,13 @@ export function AuthenticatedApp() {
   }
 
   function handleNavigate(view: WorkspaceView) {
-    if (view === "catalog" && currentView !== "catalog") {
-      if (window.location.pathname !== "/catalog") window.history.pushState(null, "", "/catalog");
-    } else if (view !== "catalog" && parseCatalogRoute(window.location.pathname) !== null) {
+    if (view === "catalog") {
+      if (parseCatalogRoute(window.location.pathname)?.kind !== "overview") {
+        window.history.pushState(null, "", "/catalog");
+        // pushState does not notify an already mounted CatalogPage of the route change.
+        if (currentView === "catalog") window.dispatchEvent(new PopStateEvent("popstate"));
+      }
+    } else if (parseCatalogRoute(window.location.pathname) !== null) {
       window.history.pushState(null, "", "/");
     }
     setCurrentView(view);
