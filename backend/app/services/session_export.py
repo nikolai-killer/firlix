@@ -7,6 +7,7 @@ import unicodedata
 import uuid
 from dataclasses import dataclass
 from datetime import UTC
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.localization import translate
 from app.models import InventorySession
-from app.services.session_summaries import get_item_summaries
+from app.services.session_summaries import format_money, get_item_summaries
 
 CSV_HEADERS = (
     "Firma",
@@ -50,7 +51,9 @@ def export_session_csv(db: Session, session_id: uuid.UUID) -> SessionCsvExport:
     output = io.StringIO(newline="")
     writer = csv.writer(output, delimiter=";", lineterminator="\r\n")
     writer.writerow(CSV_HEADERS)
+    total_price = Decimal("0.00")
     for summary in summaries:
+        total_price += Decimal(summary.summed_price)
         writer.writerow(
             (
                 _escape_formula_text(summary.company_name),
@@ -62,6 +65,8 @@ def export_session_csv(db: Session, session_id: uuid.UUID) -> SessionCsvExport:
                 summary.summed_price,
             )
         )
+    writer.writerow(("", "", "", "", "", "Gesamtpreis:", format_money(total_price)))
+
     created_at = inventory_session.created_at
     if created_at.tzinfo is None:
         created_at = created_at.replace(tzinfo=UTC)

@@ -83,13 +83,16 @@ def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
     _scan(private_api, browser_headers, inventory_session.id, "@00042")
     _scan(private_api, browser_headers, inventory_session.id, "00043")
     _scan(private_api, browser_headers, inventory_session.id, "-00044")
+    unmatched = _scan(private_api, browser_headers, inventory_session.id, "00045")
+    assert unmatched["record"]["status"] == "not_found"
     _scan(private_api, browser_headers, other_session.id, "00043")
 
     summary_response = private_api.get(
         f"/api/v1/sessions/{inventory_session.id}/items", headers=browser_headers
     )
     export_response = private_api.get(
-        f"/api/v1/sessions/{inventory_session.id}/export.csv", headers=browser_headers
+        f"/api/v1/sessions/{inventory_session.id}/export.csv",
+        headers={**browser_headers, "Accept-Language": "en"},
     )
 
     assert summary_response.status_code == 200
@@ -112,7 +115,7 @@ def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
         "Anzahl",
         "Gesamtpreis",
     ]
-    assert [row[3] for row in rows[1:]] == [
+    assert [row[3] for row in rows[1:-1]] == [
         "Apple",
         "Carrot",
         'Zebra; "large"\ncontinued',
@@ -126,10 +129,11 @@ def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
     assert rows[3][1] == "'@00042"
     assert rows[3][2] == "'+0001"
     assert rows[3][4:] == ["Varies", "2", "3.10"]
+    assert rows[-1] == ["", "", "", "", "", "Gesamtpreis:", "12.10"]
     assert db_session.query(ScanRecord).filter_by(session_id=other_session.id).count() == 1
 
 
-def test_empty_session_export_returns_utf8_header_only(private_api, db_session, browser_headers):
+def test_empty_session_export_returns_utf8_header_and_zero_total(private_api, db_session, browser_headers):
     inventory_session = make_inventory_session(db_session)
     db_session.commit()
 
@@ -138,7 +142,10 @@ def test_empty_session_export_returns_utf8_header_only(private_api, db_session, 
     )
 
     assert response.status_code == 200
-    assert response.content == BOM_UTF8 + b"Firma;EAN-Nummer;Artikel-Nr;Bezeichnung;Preis;Anzahl;Gesamtpreis\r\n"
+    assert response.content == BOM_UTF8 + (
+        b"Firma;EAN-Nummer;Artikel-Nr;Bezeichnung;Preis;Anzahl;Gesamtpreis\r\n"
+        b";;;;;Gesamtpreis:;0.00\r\n"
+    )
 
 
 @pytest.mark.parametrize(
