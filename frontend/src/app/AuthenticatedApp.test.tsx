@@ -68,21 +68,19 @@ describe("AuthenticatedApp", () => {
 
     await user.click((await screen.findAllByRole("button", { name: "Catalog" }))[0]);
 
-    const supplierLinks = await screen.findAllByRole("link", { name: /priority/i });
-    expect(supplierLinks.map((link) => link.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-      "North Star Books Priority 1.5",
-      "Little Lantern Priority 2",
-      "Woodland Press Priority 9",
+    const table = await screen.findByRole("table", { name: "Suppliers" });
+    expect(within(table).getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "North Star Books", "Little Lantern", "Woodland Press",
     ]);
 
-    await user.click(screen.getByRole("link", { name: /north star books.*priority 1\.5/i }));
+    await user.click(screen.getByRole("link", { name: "North Star Books" }));
     expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
     expect(await screen.findByRole("textbox", { name: "Supplier name" })).toHaveValue("North Star Books");
     expect(await screen.findByRole("row", { name: /atlas/i })).toBeInTheDocument();
 
     window.history.back();
     await waitFor(() => expect(window.location.pathname).toBe("/catalog"));
-    expect(await screen.findByRole("link", { name: /north star books.*priority 1\.5/i })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "North Star Books" })).toBeInTheDocument();
 
     window.history.forward();
     await waitFor(() => expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star"));
@@ -126,7 +124,7 @@ describe("AuthenticatedApp", () => {
 
     await user.click(screen.getByRole("link", { name: /back to suppliers/i }));
     expect(window.location.pathname).toBe("/catalog");
-    expect(await screen.findByRole("link", { name: /north star books.*priority 1\.5/i })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "North Star Books" })).toBeInTheDocument();
   });
 
   it("creates a supplier from the overview and opens its details", async () => {
@@ -231,7 +229,7 @@ describe("AuthenticatedApp", () => {
     expect(dialog).toHaveTextContent(/north star books.*catalog items.*matched scan history.*session-summary counts.*not[- ]found and ambiguous.*remain recorded/i);
     await user.click(within(dialog).getByRole("button", { name: "Keep supplier" }));
     expect(window.location.pathname).toBe("/catalog");
-    expect(screen.getByRole("link", { name: /north star books.*priority 1\.5/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "North Star Books" })).toBeInTheDocument();
     expect(deleteRequests).toEqual([]);
 
     await user.click(screen.getByRole("button", { name: "Permanently delete supplier North Star Books" }));
@@ -240,9 +238,9 @@ describe("AuthenticatedApp", () => {
     await waitFor(() => expect(deleteRequests).toEqual(["company-north-star"]));
     expect(window.location.pathname).toBe("/catalog");
     expect(screen.queryByRole("link", { name: /north star books/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /little lantern.*priority 2/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Little Lantern" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("link", { name: /little lantern.*priority 2/i }));
+    await user.click(screen.getByRole("link", { name: "Little Lantern" }));
     expect(window.location.pathname).toBe("/catalog/suppliers/company-lantern");
     await user.click(await screen.findByRole("button", { name: "Permanently delete supplier Little Lantern" }));
     dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
@@ -292,7 +290,7 @@ describe("AuthenticatedApp", () => {
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Supplier deletion failed.");
     expect(window.location.pathname).toBe("/catalog");
-    expect(screen.getByRole("link", { name: /north star books.*priority 1\.5/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "North Star Books" })).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toHaveTextContent(/permanently deleted/i);
   });
 

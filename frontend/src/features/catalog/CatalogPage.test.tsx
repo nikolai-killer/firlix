@@ -10,8 +10,8 @@ function jsonResponse(body: unknown) {
 
 const suppliers = [
   { id: "company-woodland", name: "Woodland Press", discountPercent: "15", priority: "9", itemCount: 1 },
-  { id: "company-north-star", name: "North Star Books", discountPercent: "10", priority: "1.5", itemCount: 2 },
-  { id: "company-lantern", name: "Little Lantern", discountPercent: "5", priority: "2", itemCount: 0 },
+  { id: "company-north-star", name: "North Star Books", discountPercent: "12.50", priority: "1.5", itemCount: 2 },
+  { id: "company-lantern", name: "Little Lantern", discountPercent: "0.00", priority: "2", itemCount: 0 },
 ];
 
 function item(id: string, companyId: string, articleNumber: string, description: string, ean: string, nettoPrice: string) {
@@ -81,21 +81,30 @@ describe("CatalogPage", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("lists suppliers by ascending priority and opens addressable supplier details", async () => {
+  it.each([
+    { locale: "de", caption: "Lieferanten", columns: ["Lieferant", "Priorität", "Rabatt", "Aktionen"], values: [["1,5", "12,5 %"], ["2", "0 %"], ["9", "15 %"]] },
+    { locale: "en", caption: "Suppliers", columns: ["Supplier", "Priority", "Discount", "Actions"], values: [["1.5", "12.5%"], ["2", "0%"], ["9", "15%"]] },
+  ] as const)("shows localized Supplier columns in ascending priority order ($locale)", async ({ locale, caption, columns, values }) => {
+    mockCatalogFetch();
+    render(<LocaleProvider initialLocale={locale}><CatalogPage csrfToken="csrf" /></LocaleProvider>);
+
+    const table = await screen.findByRole("table", { name: caption });
+    expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(columns);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getByRole("rowheader").textContent)).toEqual([
+      "North Star Books", "Little Lantern", "Woodland Press",
+    ]);
+    expect(rows.map((row) => within(row).getAllByRole("cell").slice(0, 2)
+      .map((cell) => cell.textContent?.replace(/\s/g, " ")))).toEqual(values);
+  });
+
+  it("opens addressable Supplier details from the row and the keyboard-accessible name", async () => {
     mockCatalogFetch();
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
-    const supplierLinks = await screen.findAllByRole("link", { name: /priority/i });
-    expect(supplierLinks.map((link) => link.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-      "North Star Books Priority 1.5",
-      "Little Lantern Priority 2",
-      "Woodland Press Priority 9",
-    ]);
-    const overview = screen.getByRole("region", { name: "Suppliers" });
-    expect(within(overview).queryByText("3", { exact: true })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("link", { name: /north star books.*priority 1\.5/i }));
+    const row = await screen.findByRole("row", { name: /north star books/i });
+    await user.click(within(row).getByRole("cell", { name: "1.5" }));
     expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
     expect(await screen.findByRole("textbox", { name: /supplier name/i })).toHaveValue("North Star Books");
     expect(screen.getByRole("spinbutton", { name: /priority/i })).toHaveValue(1.5);
@@ -104,26 +113,31 @@ describe("CatalogPage", () => {
     expect(screen.getByRole("row", { name: /atlas/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: /back to suppliers/i }));
-    await user.click(screen.getByRole("link", { name: /woodland press.*priority 9/i }));
+    screen.getByRole("link", { name: "Woodland Press" }).focus();
+    await user.keyboard("{Enter}");
     expect(window.location.pathname).toBe("/catalog/suppliers/company-woodland");
     expect(screen.getByRole("textbox", { name: /supplier name/i })).toHaveValue("Woodland Press");
     expect(await screen.findByRole("row", { name: /oak shelf tag/i })).toBeInTheDocument();
   });
 
-  it("shows an empty overview with add actions above the list and in the empty state", async () => {
+  it("shows only a header add action after an empty catalog loads", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ companies: [] }));
     const user = userEvent.setup();
 
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
+    const title = screen.getByRole("heading", { level: 1, name: "Supplier catalog" });
+    expect(screen.queryByRole("button", { name: "Add supplier" })).not.toBeInTheDocument();
     expect(await screen.findByText("No suppliers yet.")).toBeInTheDocument();
-    const overview = screen.getByRole("region", { name: "Suppliers" });
-    const addSupplierButtons = within(overview).getAllByRole("button", { name: "Add supplier" });
-    expect(addSupplierButtons).toHaveLength(2);
+    expect(screen.getAllByRole("heading")).toEqual([title]);
+    const addSupplier = screen.getByRole("button", { name: "Add supplier" });
+    const header = addSupplier.closest("header")!;
+    expect(header).toContainElement(title);
+    expect(within(header).queryByRole("paragraph")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /supplier name/i })).not.toBeInTheDocument();
     expect(window.location.pathname).toBe("/catalog");
 
-    await user.click(addSupplierButtons[1]);
+    await user.click(addSupplier);
     const dialog = screen.getByRole("dialog", { name: "Add a supplier" });
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
@@ -143,7 +157,7 @@ describe("CatalogPage", () => {
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
-    await user.click(await screen.findByRole("link", { name: /woodland press.*priority 9/i }));
+    await user.click(await screen.findByRole("link", { name: "Woodland Press" }));
     await user.clear(screen.getByRole("spinbutton", { name: /discount/i }));
     await user.type(screen.getByRole("spinbutton", { name: /discount/i }), "20");
     await user.click(screen.getByRole("button", { name: /save supplier/i }));
@@ -157,7 +171,7 @@ describe("CatalogPage", () => {
     expect(screen.getByRole("heading", { name: /supplier items/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: /back to suppliers/i }));
-    await user.click(await screen.findByRole("link", { name: /north star books.*priority 1\.5/i }));
+    await user.click(await screen.findByRole("link", { name: "North Star Books" }));
     const itemRow = await screen.findByRole("row", { name: /atlas/i });
     const editButton = within(itemRow).getByRole("button", { name: /edit atlas/i });
     expect(editButton.querySelector("svg")).toBeInTheDocument();
@@ -186,7 +200,7 @@ describe("CatalogPage", () => {
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
-    await user.click(await screen.findByRole("link", { name: /north star books.*priority 1\.5/i }));
+    await user.click(await screen.findByRole("link", { name: "North Star Books" }));
     await user.click(await screen.findByRole("button", { name: /permanently delete atlas/i }));
 
     const dialog = screen.getByRole("dialog", { name: /permanently delete this item/i });
@@ -195,6 +209,25 @@ describe("CatalogPage", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("row", { name: /atlas/i })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("confirms deletion from the Supplier row’s icon without opening details", async () => {
+    mockCatalogFetch();
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
+
+    const row = await screen.findByRole("row", { name: /north star books/i });
+    const removeButton = within(row).getByRole("button", { name: "Permanently delete supplier North Star Books" });
+    expect(removeButton).toHaveTextContent(/^$/);
+    await user.click(removeButton);
+
+    const dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
+    expect(dialog).toHaveTextContent(/north star books.*catalog items.*session-summary counts/i);
+    expect(window.location.pathname).toBe("/catalog");
+    await user.click(within(dialog).getByRole("button", { name: /keep supplier/i }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(removeButton).toHaveFocus();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("shows a styled confirmation before permanently deleting a supplier", async () => {
@@ -206,7 +239,7 @@ describe("CatalogPage", () => {
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
-    await user.click(await screen.findByRole("link", { name: /north star books.*priority 1\.5/i }));
+    await user.click(await screen.findByRole("link", { name: "North Star Books" }));
     await user.click(await screen.findByRole("button", { name: /permanently delete supplier north star books/i }));
 
     const dialog = await screen.findByRole("dialog", { name: /permanently delete this supplier/i });
@@ -219,7 +252,7 @@ describe("CatalogPage", () => {
     );
     expect(await screen.findByText(/supplier, its catalog items, matched scan history, and session-summary counts were permanently deleted/i)).toBeInTheDocument();
     expect(window.location.pathname).toBe("/catalog");
-    expect(screen.getByRole("link", { name: /little lantern.*priority 2/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Little Lantern" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /north star books/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -231,7 +264,7 @@ describe("CatalogPage", () => {
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
-    await user.click(await screen.findByRole("link", { name: /north star books.*priority 1\.5/i }));
+    await user.click(await screen.findByRole("link", { name: "North Star Books" }));
     await user.click(await screen.findByRole("button", { name: /permanently delete supplier north star books/i }));
     const dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
     await user.click(within(dialog).getByRole("button", { name: /keep supplier/i }));

@@ -9,6 +9,7 @@ import { deleteCompany, listCompanies, listCompanyItems } from "./catalogApi";
 import { ImportPanel } from "./ImportPanel";
 import { ItemTable } from "./ItemTable";
 import { parseCatalogRoute } from "./catalogRoutes";
+import { TableDeleteButton } from "./TableDeleteButton";
 
 interface CatalogPageProps {
   csrfToken: string;
@@ -38,7 +39,7 @@ function supplierDetailPath(companyId: string): string {
   return `/catalog/suppliers/${encodeURIComponent(companyId)}`;
 }
 
-function isUnmodifiedClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+function isUnmodifiedClick(event: MouseEvent): boolean {
   return event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 
@@ -253,11 +254,14 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   }
 
   const isDetailRequest = selectedCompanyId !== null;
+  const showOverview = !isDetailRequest && companiesLoaded;
   const unavailableSupplier = isDetailRequest && companiesLoaded && !selectedCompany;
+  const priorityFormat = new Intl.NumberFormat(locale);
+  const discountFormat = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 });
 
   return (
     <div className="catalog-page">
-      <header className={`page-heading${selectedCompany ? " page-heading--with-action" : ""}`}>
+      <header className={`page-heading${selectedCompany || showOverview ? " page-heading--with-action" : ""}`}>
         <div>
           {isDetailRequest && (
             <a
@@ -276,12 +280,13 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             {selectedCompany?.name
               ?? (unavailableSupplier ? t("catalog.detail.unavailable.title") : t("catalog.page.title"))}
           </h1>
-          {selectedCompany
-            ? null
-            : unavailableSupplier
-              ? <p>{t("catalog.detail.unavailable.description")}</p>
-              : !isDetailRequest && <p>{t("catalog.page.intro")}</p>}
+          {unavailableSupplier && <p>{t("catalog.detail.unavailable.description")}</p>}
         </div>
+        {showOverview && (
+          <div className="page-heading__actions">
+            <Button type="button" onClick={openAddSupplier}>{t("catalog.overview.addSupplier")}</Button>
+          </div>
+        )}
         {selectedCompany && (
           <Button
             type="button"
@@ -296,56 +301,52 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
       {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
       {status && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, status)}</p>}
       {loadingCompanies && <p className="quiet-message" role="status">{t("catalog.loadingCompanies")}</p>}
-      {!isDetailRequest && companiesLoaded && (
-        <section className="supplier-overview panel" aria-labelledby="supplier-overview-heading">
-          <div className="panel-heading">
-            <div>
-              <h2 id="supplier-overview-heading">{t("catalog.overview.title")}</h2>
-              <p>{t("catalog.overview.intro")}</p>
-            </div>
-            <div className="supplier-overview__actions">
-              <Button type="button" onClick={openAddSupplier}>{t("catalog.overview.addSupplier")}</Button>
-            </div>
-          </div>
+      {showOverview && (
+        <div className="supplier-overview panel">
           {sortedCompanies.length > 0 ? (
-            <ul className="supplier-overview__list" aria-label={t("catalog.overview.listLabel")}>
-              {sortedCompanies.map((company) => (
-                <li key={company.id} className="supplier-overview__row">
-                  <a
-                    className="supplier-overview__link"
-                    href={supplierDetailPath(company.id)}
-                    onClick={(event) => {
-                      if (!isUnmodifiedClick(event)) return;
+            <div className="table-wrap">
+              <table>
+                <caption className="visually-hidden">{t("catalog.overview.caption")}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("catalog.overview.column.supplier")}</th>
+                    <th scope="col" className="numeric">{t("catalog.overview.column.priority")}</th>
+                    <th scope="col" className="numeric">{t("catalog.overview.column.discount")}</th>
+                    <th scope="col" className="supplier-overview__action-cell">
+                      <span className="visually-hidden">{t("catalog.overview.column.actions")}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedCompanies.map((company) => (
+                    <tr key={company.id} onClick={(event) => {
+                      if (!isUnmodifiedClick(event) || (event.target instanceof Element && event.target.closest("button"))) return;
                       event.preventDefault();
                       openSupplier(company.id);
-                    }}
-                  >
-                    <span className="supplier-overview__name">{company.name}</span>{" "}
-                    <span className="supplier-overview__priority">
-                      {t("catalog.overview.priority", {
-                        priority: new Intl.NumberFormat(locale).format(Number(company.priority)),
-                      })}
-                    </span>
-                  </a>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    className="supplier-overview__delete"
-                    disabled={removingCompany}
-                    onClick={(event) => requestCompanyDeletion(company, event.currentTarget)}
-                  >
-                    {t("catalog.companySelect.delete", { name: company.name })}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="supplier-overview__empty">
-              <p className="empty-state">{t("catalog.overview.empty")}</p>
-              <Button type="button" onClick={openAddSupplier}>{t("catalog.overview.addSupplier")}</Button>
+                    }}>
+                      <th scope="row">
+                        <a className="supplier-overview__link" href={supplierDetailPath(company.id)}>{company.name}</a>
+                      </th>
+                      <td className="numeric">{priorityFormat.format(Number(company.priority))}</td>
+                      <td className="numeric">{discountFormat.format(Number(company.discountPercent) / 100)}</td>
+                      <td>
+                        <div className="table-actions">
+                          <TableDeleteButton
+                            label={t("catalog.companySelect.delete", { name: company.name })}
+                            disabled={removingCompany}
+                            onClick={(event) => requestCompanyDeletion(company, event.currentTarget)}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          ) : (
+            <p className="empty-state">{t("catalog.overview.empty")}</p>
           )}
-        </section>
+        </div>
       )}
       {selectedCompany && (
         <>
