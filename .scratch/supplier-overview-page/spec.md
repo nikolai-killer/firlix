@@ -1,6 +1,6 @@
 # Supplier overview and detail navigation
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
