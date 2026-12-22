@@ -39,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-ID", "Accept-Language"],
+        expose_headers=["Content-Disposition"],
         max_age=600,
     )
     application.add_middleware(RequestLocaleMiddleware)

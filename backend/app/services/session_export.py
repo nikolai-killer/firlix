@@ -2,10 +2,18 @@
 
 import csv
 import io
+import re
+import unicodedata
 import uuid
+from dataclasses import dataclass
+from datetime import UTC
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from app.core.errors import AppError
+from app.core.localization import translate
+from app.models import InventorySession
 from app.services.session_summaries import get_item_summaries
 
 CSV_HEADERS = (
@@ -18,10 +26,25 @@ CSV_HEADERS = (
     "Gesamtpreis",
 )
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_BERLIN = ZoneInfo("Europe/Berlin")
+_INVALID_FILENAME_CHARS = re.compile(r'[\x00-\x1f\x7f-\x9f<>:"/\\|?*]+')
+_WINDOWS_DEVICE = re.compile(r"(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]) *\.", re.IGNORECASE)
+_MAX_FILENAME_BYTES = 255
 
 
-def export_session_csv(db: Session, session_id: uuid.UUID) -> bytes:
-    """Return one UTF-8 CSV document, including headers for empty sessions."""
+@dataclass(frozen=True)
+class SessionCsvExport:
+    content: bytes
+    filename: str
+    ascii_filename: str
+
+
+def export_session_csv(db: Session, session_id: uuid.UUID) -> SessionCsvExport:
+    """Return the session's named, Excel-compatible UTF-8 CSV download."""
+
+    inventory_session = db.get(InventorySession, session_id)
+    if inventory_session is None:
+        raise AppError(404, "not_found", translate("session_summaries.session_not_found"))
 
     summaries = get_item_summaries(db, session_id)
     output = io.StringIO(newline="")
@@ -39,7 +62,26 @@ def export_session_csv(db: Session, session_id: uuid.UUID) -> bytes:
                 summary.summed_price,
             )
         )
-    return output.getvalue().encode("utf-8")
+    created_at = inventory_session.created_at
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=UTC)
+    date_suffix = f"-{created_at.astimezone(_BERLIN).date().isoformat()}.csv"
+    name = inventory_session.name
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
+    return SessionCsvExport(
+        content=output.getvalue().encode("utf-8-sig"),
+        filename=_portable_filename(name, date_suffix),
+        ascii_filename=_portable_filename(ascii_name, date_suffix),
+    )
+
+
+def _portable_filename(name: str, suffix: str) -> str:
+    stem = _INVALID_FILENAME_CHARS.sub("-", name).strip(" .")
+    if _WINDOWS_DEVICE.match(stem):
+        stem = "_" + stem
+    limit = _MAX_FILENAME_BYTES - len(suffix)  # The date and extension are ASCII.
+    stem = stem.encode("utf-8")[:limit].decode("utf-8", "ignore").rstrip(" .")
+    return (stem or "inventory-session") + suffix
 
 
 def _escape_formula_text(value: str) -> str:

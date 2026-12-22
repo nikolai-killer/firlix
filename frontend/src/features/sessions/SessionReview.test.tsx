@@ -37,8 +37,11 @@ function mockSessionReviewApi({
     if (pathname === "/api/v1/sessions/session-only-1/scans") return jsonResponse({ records });
     if (pathname === "/api/v1/sessions/session-only-1/items") return jsonResponse({ items });
     if (pathname === "/api/v1/sessions/session-only-1/export.csv") {
-      return new Response("Artikelnummer;Beschreibung\n0042;Small atlas", {
-        headers: { "Content-Type": "text/csv" },
+      return new Response("\uFEFFFirma;EAN-Nummer;Artikel-Nr;Bezeichnung;Preis;Anzahl;Gesamtpreis\r\n", {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="Munchen Sud 100%-2026-12-20.csv"; filename*=UTF-8''M%C3%BCnchen%20S%C3%BCd%20100%25-2026-12-20.csv`,
+        },
       });
     }
     throw new Error(`Unexpected session review request: ${pathname}`);
@@ -83,10 +86,10 @@ describe("SessionReview", () => {
       ],
     });
     const user = userEvent.setup();
-    const downloadClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    const downloads: { filename: string; attached: boolean }[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       // Capture the transient anchor before SessionReview removes it from the document.
-      expect(this.isConnected).toBe(true);
-      expect(this.download).toBe("friday-count.csv");
+      downloads.push({ filename: this.download, attached: this.isConnected });
     });
 
     render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
@@ -119,7 +122,7 @@ describe("SessionReview", () => {
 
     await user.click(screen.getByRole("button", { name: /download csv/i }));
     expect(await screen.findByRole("status")).toHaveTextContent("CSV for Friday count is ready to download.");
-    await waitFor(() => expect(downloadClick).toHaveBeenCalledOnce());
+    expect(downloads).toEqual([{ filename: "München Süd 100%-2026-12-20.csv", attached: true }]);
 
     const [exportUrl, exportOptions] = vi.mocked(fetch).mock.calls[3];
     expect(new URL(String(exportUrl)).pathname).toBe("/api/v1/sessions/session-only-1/export.csv");

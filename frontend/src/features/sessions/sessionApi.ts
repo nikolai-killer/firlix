@@ -1,4 +1,4 @@
-import { apiBlob, apiRequest } from "../../api/client";
+import { apiDownload, apiRequest } from "../../api/client";
 import type { InventorySession, ItemSummaryRecord, ScanRecord } from "../../api/types";
 
 interface SessionListEnvelope { sessions?: InventorySession[] }
@@ -48,6 +48,6 @@ export async function readSessionItems(sessionId: string): Promise<ItemSummaryRe
   }));
 }
 
-export function exportSession(sessionId: string): Promise<Blob> {
-  return apiBlob(`/sessions/${encodeURIComponent(sessionId)}/export.csv`);
+export function exportSession(sessionId: string) {
+  return apiDownload(`/sessions/${encodeURIComponent(sessionId)}/export.csv`);
 }

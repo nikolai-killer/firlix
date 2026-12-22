@@ -1,7 +1,10 @@
 import csv
 import io
 import uuid
+from codecs import BOM_UTF8
+from datetime import UTC, datetime
 from decimal import Decimal
+from urllib.parse import unquote
 
 import pytest
 
@@ -45,9 +48,9 @@ def _scan(client, browser_headers, session_id, ean):
 def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
     private_api, db_session, browser_headers
 ):
-    inventory_session = make_inventory_session(db_session, name='"unsafe session name"')
+    inventory_session = make_inventory_session(db_session)
     other_session = make_inventory_session(db_session)
-    company = make_company(db_session, name="=Supplier")
+    company = make_company(db_session, name="=Möbel & Zubehör")
     variable_item = make_catalog_item(
         db_session,
         company,
@@ -98,10 +101,8 @@ def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
 
     assert export_response.status_code == 200
     assert export_response.headers["content-type"].startswith("text/csv; charset=utf-8")
-    disposition = export_response.headers["content-disposition"]
-    assert disposition.startswith('attachment; filename="session-')
-    assert "unsafe session name" not in disposition
-    rows = list(csv.reader(io.StringIO(export_response.content.decode("utf-8"), newline=""), delimiter=";"))
+    assert export_response.content.startswith(BOM_UTF8)
+    rows = list(csv.reader(io.StringIO(export_response.content.decode("utf-8-sig"), newline=""), delimiter=";"))
     assert rows[0] == [
         "Firma",
         "EAN-Nummer",
@@ -116,7 +117,7 @@ def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
         "Carrot",
         'Zebra; "large"\ncontinued',
     ]
-    assert rows[1][0] == "'=Supplier"
+    assert rows[1][0] == "'=Möbel & Zubehör"
     assert rows[1][1] == "00043"
     assert rows[1][2] == "'\t0002"
     assert rows[1][4:] == ["4.00", "1", "4.00"]
@@ -137,13 +138,57 @@ def test_empty_session_export_returns_utf8_header_only(private_api, db_session, 
     )
 
     assert response.status_code == 200
-    rows = list(csv.reader(io.StringIO(response.content.decode("utf-8"), newline=""), delimiter=";"))
-    assert rows == [[
-        "Firma",
-        "EAN-Nummer",
-        "Artikel-Nr",
-        "Bezeichnung",
-        "Preis",
-        "Anzahl",
-        "Gesamtpreis",
-    ]]
+    assert response.content == BOM_UTF8 + b"Firma;EAN-Nummer;Artikel-Nr;Bezeichnung;Preis;Anzahl;Gesamtpreis\r\n"
+
+
+@pytest.mark.parametrize(
+    ("created_at", "locale", "date"),
+    [
+        (datetime(2026, 2, 2, 23, 30, tzinfo=UTC), "de", "2026-02-03"),
+        (datetime(2026, 7, 2, 22, 30, tzinfo=UTC), "en", "2026-07-03"),
+    ],
+)
+def test_export_filename_uses_berlin_creation_date(
+    private_api, db_session, browser_headers, created_at, locale, date
+):
+    inventory_session = make_inventory_session(db_session, name="München Süd")
+    inventory_session.created_at = created_at
+    inventory_session.updated_at = datetime(2026, 12, 10, tzinfo=UTC)
+    db_session.commit()
+
+    response = private_api.get(
+        f"/api/v1/sessions/{inventory_session.id}/export.csv",
+        headers={**browser_headers, "Accept-Language": locale},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-expose-headers"] == "Content-Disposition"
+    assert response.headers["content-disposition"] == (
+        f'attachment; filename="Munchen Sud-{date}.csv"; '
+        f"filename*=UTF-8''M%C3%BCnchen%20S%C3%BCd-{date}.csv"
+    )
+
+
+@pytest.mark.parametrize(
+    ("session_name", "filename"),
+    [
+        ('München/\r\n"Süd', "München-Süd-2026-02-03.csv"),
+        ("NUL.txt", "_NUL.txt-2026-02-03.csv"),
+        ("ä" * 119 + "花" * 81, "ä" * 119 + "-2026-02-03.csv"),
+    ],
+)
+def test_export_filename_is_portable(private_api, db_session, browser_headers, session_name, filename):
+    inventory_session = make_inventory_session(db_session, name=session_name)
+    inventory_session.created_at = datetime(2026, 2, 3, 10, tzinfo=UTC)
+    db_session.commit()
+
+    response = private_api.get(
+        f"/api/v1/sessions/{inventory_session.id}/export.csv", headers=browser_headers
+    )
+
+    assert response.status_code == 200
+    disposition = response.headers["content-disposition"]
+    assert "\r" not in disposition and "\n" not in disposition
+    assert unquote(disposition.split("; filename*=UTF-8''", 1)[1]) == filename
+    db_session.refresh(inventory_session)
+    assert inventory_session.name == session_name

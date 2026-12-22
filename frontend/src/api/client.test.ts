@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiBlob, apiRequest, getApiEndpoint } from "./client";
+import { ApiError, apiDownload, apiRequest, getApiEndpoint } from "./client";
 import { getRuntimeLocale, setRuntimeLocale } from "../i18n/localeRuntime";
 
 describe("API endpoint configuration", () => {
@@ -67,9 +67,16 @@ describe("locale-aware API requests", () => {
 
     setRuntimeLocale("en");
     vi.mocked(fetch).mockResolvedValueOnce(new Response("file"));
-    await expect(apiBlob("/export")).resolves.toBeInstanceOf(Blob);
+    await expect(apiDownload("/export")).resolves.toEqual({ blob: expect.any(Blob), filename: null });
     expect(new Headers(vi.mocked(fetch).mock.calls[1]?.[1]?.headers).get("Accept-Language")).toBe("en");
     expect(getRuntimeLocale()).toBe("en");
+  });
+
+  it("uses the ASCII filename if the extended filename cannot be decoded", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("file", {
+      headers: { "Content-Disposition": `attachment; filename="Count-2026-12-20.csv"; filename*=UTF-8''%C3` },
+    }));
+    await expect(apiDownload("/export")).resolves.toMatchObject({ filename: "Count-2026-12-20.csv" });
   });
 
   it("uses the active language for client-side network failures", async () => {
@@ -81,7 +88,7 @@ describe("locale-aware API requests", () => {
 
     setRuntimeLocale("de");
     vi.mocked(fetch).mockRejectedValueOnce(new Error("browser-generated text"));
-    await expect(apiBlob("/export")).rejects.toMatchObject({
+    await expect(apiDownload("/export")).rejects.toMatchObject({
       message: "Der Dienst ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
     });
   });

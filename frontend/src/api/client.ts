@@ -133,7 +133,19 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
-export async function apiBlob(path: string): Promise<Blob> {
+function attachmentFilename(disposition: string): string | null {
+  const encoded = /(?:^|;)\s*filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded.trim());
+    } catch {
+      // Fall back to the ASCII name if the extended parameter is malformed.
+    }
+  }
+  return /(?:^|;)\s*filename="([^"]+)"/i.exec(disposition)?.[1] ?? null;
+}
+
+export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string | null }> {
   const locale = getRuntimeLocale();
   const endpoint = getApiEndpoint(path, locale);
   const headers = new Headers({ "Accept-Language": locale });
@@ -156,5 +168,9 @@ export async function apiBlob(path: string): Promise<Blob> {
     }
     throw parseError(response.status, payload, locale);
   }
-  return response.blob();
+  const disposition = response.headers.get("Content-Disposition");
+  return {
+    blob: await response.blob(),
+    filename: disposition ? attachmentFilename(disposition) : null,
+  };
 }

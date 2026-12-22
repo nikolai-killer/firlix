@@ -15,11 +15,6 @@ interface SessionReviewProps {
   onDeleted: () => void;
 }
 
-function safeFilename(name: string): string {
-  const base = name.normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
-  return `${base || "inventory-session"}.csv`;
-}
-
 export function SessionReview({ session, csrfToken, onBack, onDeleted }: SessionReviewProps) {
   const { locale, t, formatDate, formatNumber } = useLocale();
   const [sessionDetails, setSessionDetails] = useState(session);
@@ -88,11 +83,11 @@ export function SessionReview({ session, csrfToken, onBack, onDeleted }: Session
     setExportError(null);
     setExportStatus(null);
     try {
-      const file = await exportSession(session.id);
-      const fileUrl = URL.createObjectURL(file);
+      const { blob, filename } = await exportSession(session.id);
+      const fileUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = fileUrl;
-      link.download = safeFilename(session.name);
+      link.download = filename ?? "inventory-session.csv";
       link.hidden = true;
       document.body.append(link);
       link.click();
