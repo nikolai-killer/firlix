@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
-import type { InventorySession, ItemSummaryRecord, ScanRecord } from "../../api/types";
+import type { InventorySession, ItemSummaryRecord } from "../../api/types";
 import { Button } from "../../components/Button";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
+import { CountCorrectionDialog } from "./CountCorrectionDialog";
 import { ItemSummary } from "./ItemSummary";
 import { RecentScans } from "./RecentScans";
 import { deleteSession, exportSession, readSession, readSessionItems, readSessionScans } from "./sessionApi";
@@ -15,11 +16,22 @@ interface SessionReviewProps {
   onDeleted: () => void;
 }
 
+async function loadReview(sessionId: string) {
+  const [sessionDetails, records, items] = await Promise.all([
+    readSession(sessionId), readSessionScans(sessionId), readSessionItems(sessionId),
+  ]);
+  return { sessionDetails, records, items };
+}
+
 export function SessionReview({ session, csrfToken, onBack, onDeleted }: SessionReviewProps) {
   const { locale, t, formatDate, formatNumber } = useLocale();
-  const [sessionDetails, setSessionDetails] = useState(session);
-  const [records, setRecords] = useState<ScanRecord[]>([]);
-  const [items, setItems] = useState<ItemSummaryRecord[]>([]);
+  const [{ sessionDetails, records, items }, setReview] = useState<Awaited<ReturnType<typeof loadReview>>>({
+    sessionDetails: session, records: [], items: [],
+  });
+  const [correctionItem, setCorrectionItem] = useState<ItemSummaryRecord | null>(null);
+  const [correctionStatus, setCorrectionStatus] = useState<LocalizedMessage | null>(null);
+  const correctionTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -32,20 +44,15 @@ export function SessionReview({ session, csrfToken, onBack, onDeleted }: Session
   const dialogWasOpen = useRef(false);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
 
+  const [reloadVersion, setReloadVersion] = useState(0);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
-    Promise.all([
-      readSession(session.id),
-      readSessionScans(session.id),
-      readSessionItems(session.id),
-    ])
-      .then(([details, scanResult, itemResult]) => {
-        if (!active) return;
-        setSessionDetails(details);
-        setRecords(scanResult);
-        setItems(itemResult);
+    loadReview(session.id)
+      .then((review) => {
+        if (active) setReview(review);
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -57,7 +64,15 @@ export function SessionReview({ session, csrfToken, onBack, onDeleted }: Session
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [session.id]);
+  }, [session.id, reloadVersion]);
+
+  useEffect(() => {
+    if (!correctionItem && correctionTriggerRef.current) {
+      const trigger = correctionTriggerRef.current;
+      (trigger.isConnected ? trigger : headingRef.current)?.focus();
+      correctionTriggerRef.current = null;
+    }
+  }, [correctionItem]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -124,7 +139,7 @@ export function SessionReview({ session, csrfToken, onBack, onDeleted }: Session
     <div className="session-review">
       <header className="page-heading page-heading--with-action">
         <div>
-          <h1>{sessionDetails.name}</h1>
+          <h1 ref={headingRef} tabIndex={-1}>{sessionDetails.name}</h1>
           <p>{t("sessions.review.subtitle", { createdAt: formatDate(sessionDetails.createdAt, { dateStyle: "medium" }) })}</p>
         </div>
         <div className="page-heading__actions">
@@ -148,6 +163,7 @@ export function SessionReview({ session, csrfToken, onBack, onDeleted }: Session
       {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
       {exportError && <p className="form-alert" role="alert">{displayMessage(locale, exportError)}</p>}
       {exportStatus && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, exportStatus)}</p>}
+      {correctionStatus && <p className="inline-success" role="status">{displayMessage(locale, correctionStatus)}</p>}
       {loading ? (
         <p className="quiet-message" role="status">{t("sessions.review.loading")}</p>
       ) : (
@@ -157,9 +173,27 @@ export function SessionReview({ session, csrfToken, onBack, onDeleted }: Session
             <div className="review-stat"><span>{t("sessions.review.stat.matchedScans")}</span><strong>{formatNumber(sessionDetails.matchedScans)}</strong></div>
             <div className="review-stat"><span>{t("sessions.review.stat.distinctItems")}</span><strong>{formatNumber(items.length)}</strong></div>
           </div>
-          <ItemSummary items={items} />
+          <ItemSummary items={items} onCorrectCount={error ? undefined : (item, trigger) => {
+            correctionTriggerRef.current = trigger;
+            setCorrectionStatus(null);
+            setCorrectionItem(item);
+          }} />
           <RecentScans records={records} />
         </>
+      )}
+      {correctionItem && (
+        <CountCorrectionDialog
+          item={correctionItem}
+          available={items.find((item) => item.id === correctionItem.id)?.count ?? 0}
+          sessionId={session.id}
+          csrfToken={csrfToken}
+          onRefresh={async () => setReview(await loadReview(session.id))}
+          onClose={(result) => {
+            setCorrectionItem(null);
+            if (result === "removed") setCorrectionStatus(catalogMessage("sessions.correction.success", { name: correctionItem.description }));
+            if (result === "reload") setReloadVersion((version) => version + 1);
+          }}
+        />
       )}
       <dialog
         ref={dialogRef}

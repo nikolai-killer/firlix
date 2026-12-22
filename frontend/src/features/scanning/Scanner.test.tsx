@@ -81,6 +81,22 @@ describe("Scanner", () => {
     expect(within(region).getAllByRole("status")).toHaveLength(1);
   });
 
+  it("does not re-add a corrected scan or interrupt the queue when its retry returns no content", async () => {
+    const onRecord = vi.fn();
+    const onUnsuccessfulScan = vi.fn();
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(jsonResponse(matched("000654", "next")));
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
+    const input = screen.getByRole("textbox");
+    enterCode(input, "000321");
+    expect(await screen.findByText("This scan was already removed.")).toBeInTheDocument();
+    expect(onRecord).not.toHaveBeenCalled();
+    enterCode(input, "000654");
+    await waitFor(() => expect(onRecord).toHaveBeenCalledTimes(1));
+    expect(onUnsuccessfulScan).not.toHaveBeenCalled();
+  });
+
   it("preserves leading zeroes and serializes quick Enter submissions in order", async () => {
     let finishFirst!: (response: Response) => void;
     const firstRequest = new Promise<Response>((resolve) => { finishFirst = resolve; });

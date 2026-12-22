@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -42,3 +42,26 @@ class ScanRecord(Base):
     netto_price_at_scan: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     discount_percent_at_scan: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     unit_price_at_scan: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+
+
+class CountCorrectionRequest(Base):
+    """Receipt for a successful correction, retained only for idempotency."""
+
+    __tablename__ = "count_correction_requests"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inventory_sessions.id", ondelete="CASCADE"), primary_key=True)
+    request_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    # A retry must still work if the catalog item has since been deleted.
+    catalog_item_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    quantity: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class RemovedScanRequest(Base):
+    """Keep a transport retry from restoring a scan removed by a correction."""
+
+    __tablename__ = "removed_scan_requests"
+    __table_args__ = (Index("ix_removed_scan_requests_session_id", "session_id"),)
+
+    request_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inventory_sessions.id", ondelete="CASCADE"), nullable=False)
+    scanned_ean: Mapped[str] = mapped_column(String(64), nullable=False)

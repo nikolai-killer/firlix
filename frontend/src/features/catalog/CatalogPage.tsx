@@ -9,7 +9,7 @@ import { deleteCompany, listCompanies, listCompanyItems } from "./catalogApi";
 import { ImportPanel } from "./ImportPanel";
 import { ItemTable } from "./ItemTable";
 import { parseCatalogRoute } from "./catalogRoutes";
-import { TableDeleteButton } from "./TableDeleteButton";
+import { TableDeleteButton } from "../../components/TableDeleteButton";
 
 interface CatalogPageProps {
   csrfToken: string;

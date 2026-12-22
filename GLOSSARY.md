@@ -24,6 +24,9 @@ The removal of the most recent scan attempt from an inventory-count session. Eac
 ## Matched scan
 A scan attempt resolved to one catalog item. Matched scans contribute to that item's count and the session summary.
 
+## Count correction
+The removal of a chosen number of matched scans for one catalog item from an inventory-count session. It does not change the catalog item or any other session.
+
 ## Not found
 A scan attempt for which no catalog item can be identified. It remains part of the session's scan history but does not contribute to matched-item totals.
 

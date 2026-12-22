@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
+import { createRequestId } from "../../api/requestId";
 import type { ItemSummaryRecord, ScanRecord, ScanResponse } from "../../api/types";
 import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
@@ -16,14 +17,6 @@ interface ScannerProps {
   paused?: boolean;
   lastUndoneScanId?: string;
   onBusyChange?: (busy: boolean) => void;
-}
-
-function createRequestId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
-    const random = Math.floor(Math.random() * 16);
-    return (character === "x" ? random : (random & 0x3) | 0x8).toString(16);
-  });
 }
 
 function recordFromResponse(result: ScanResponse, ean: string): ScanRecord {
@@ -69,6 +62,10 @@ export function Scanner({
         if (generation !== queueGenerationRef.current) return;
         queuedScansRef.current.delete(requestId);
         const result = await submitScan(sessionId, requestId, value, csrfToken);
+        if (!result) {
+          setFeedback(catalogMessage("scan.feedback.alreadyRemoved"));
+          return;
+        }
         const record = recordFromResponse(result, value);
         await onRecordRef.current(record, result.itemSummary);
         if (record.status === "matched") {

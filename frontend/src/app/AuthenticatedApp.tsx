@@ -191,6 +191,7 @@ export function AuthenticatedApp() {
   } else if (currentView === "sessions" && showReview && activeSession) {
     content = (
       <SessionReview
+        key={activeSession.id}
         session={activeSession}
         csrfToken={csrfToken}
         onBack={() => setShowReview(false)}

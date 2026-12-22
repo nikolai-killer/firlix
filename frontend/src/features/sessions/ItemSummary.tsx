@@ -1,9 +1,11 @@
 import type { ItemSummaryRecord } from "../../api/types";
+import { TableDeleteButton } from "../../components/TableDeleteButton";
 import { useLocale } from "../../i18n/LocaleContext";
 
 interface ItemSummaryProps {
   items: ItemSummaryRecord[];
   view?: "scan" | "review";
+  onCorrectCount?: (item: ItemSummaryRecord, trigger: HTMLButtonElement) => void;
 }
 
 function compareAlphabetically(left: ItemSummaryRecord, right: ItemSummaryRecord): number {
@@ -23,7 +25,7 @@ function sortedItems(items: ItemSummaryRecord[], order: "recent" | "alphabetical
   });
 }
 
-export function ItemSummary({ items, view = "review" }: ItemSummaryProps) {
+export function ItemSummary({ items, view = "review", onCorrectCount }: ItemSummaryProps) {
   const { t, formatNumber } = useLocale();
   const isScanView = view === "scan";
   const ordered = sortedItems(items, isScanView ? "recent" : "alphabetical");
@@ -60,6 +62,7 @@ export function ItemSummary({ items, view = "review" }: ItemSummaryProps) {
                 <th scope="col" className="numeric">{t("sessions.itemSummary.column.count")}</th>
                 <th scope="col" className="numeric">{t("sessions.itemSummary.column.unitPrice")}</th>
                 <th scope="col" className="numeric">{t("sessions.itemSummary.column.total")}</th>
+                {onCorrectCount && <th scope="col" className="numeric">{t("sessions.itemSummary.column.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -76,6 +79,17 @@ export function ItemSummary({ items, view = "review" }: ItemSummaryProps) {
                   <td data-label={t("sessions.itemSummary.column.total")} className="numeric number-text">
                     <span>{item.summedPrice}</span><span className="currency"> €</span>
                   </td>
+                  {onCorrectCount && (
+                    <td className="item-summary__action-cell">
+                      <div className="table-actions">
+                        <TableDeleteButton
+                          label={t("sessions.correction.open", { name: item.description, articleNumber: item.articleNumber })}
+                          disabled={false}
+                          onClick={(event) => onCorrectCount(item, event.currentTarget)}
+                        />
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

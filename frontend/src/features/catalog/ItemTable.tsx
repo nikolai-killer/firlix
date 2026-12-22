@@ -6,7 +6,7 @@ import { FormField } from "../../components/FormField";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { createItem, deleteCatalogItem, updateItem } from "./catalogApi";
-import { TableDeleteButton } from "./TableDeleteButton";
+import { TableDeleteButton } from "../../components/TableDeleteButton";
 
 interface ItemTableProps {
   companyId: string | null;

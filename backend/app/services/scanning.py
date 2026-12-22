@@ -1,4 +1,4 @@
-"""Atomic scan resolution, scan undo, and idempotent event persistence."""
+"""Atomic scan resolution, scan undo, and count corrections."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.localization import translate
-from app.models import CatalogItem, Company, InventorySession, ScanRecord
+from app.models import CatalogItem, Company, CountCorrectionRequest, InventorySession, RemovedScanRequest, ScanRecord
 from app.services.session_summaries import ItemSummary, get_item_summaries
 
 _CENT = Decimal("0.01")
@@ -32,8 +32,8 @@ def process_scan(
 ) -> ScanResult | None:
     """Resolve and persist one non-empty scanner attempt in a single transaction.
 
-    ``None`` means whitespace-only scanner input and intentionally creates no
-    event. Database errors are converted to a safe 503 only after rollback.
+    Blank input and retries of corrected scans return ``None`` without creating
+    an attempt. Database errors are converted to a safe 503 only after rollback.
     """
 
     normalized_ean = ean.strip()
@@ -46,9 +46,7 @@ def process_scan(
             if inventory_session is None:
                 raise AppError(404, "not_found", translate("scanning.session_not_found"))
 
-            existing = db.scalar(
-                select(ScanRecord).where(ScanRecord.client_request_id == request_id)
-            )
+            existing = _previous_scan_request(db, request_id)
             if existing is not None:
                 return _reuse_existing(db, existing, session_id, normalized_ean)
 
@@ -109,9 +107,7 @@ def process_scan(
     except SQLAlchemyError as error:
         db.rollback()
         try:
-            existing = db.scalar(
-                select(ScanRecord).where(ScanRecord.client_request_id == request_id)
-            )
+            existing = _previous_scan_request(db, request_id)
             if existing is not None:
                 return _reuse_existing(db, existing, session_id, normalized_ean)
         except AppError:
@@ -154,6 +150,60 @@ def undo_scan(
         ) from error
 
 
+def correct_item_count(
+    db: Session,
+    *,
+    session_id: uuid.UUID,
+    catalog_item_id: uuid.UUID,
+    request_id: uuid.UUID,
+    quantity: int,
+) -> None:
+    """Remove exactly the requested number of newest matches for one item, once."""
+
+    try:
+        with db.begin():
+            inventory_session = _locked_inventory_session(db, session_id)
+            if inventory_session is None:
+                raise AppError(404, "not_found", translate("scanning.session_not_found"))
+
+            existing = db.get(CountCorrectionRequest, (session_id, request_id))
+            if existing is not None:
+                if existing.catalog_item_id != catalog_item_id or existing.quantity != quantity:
+                    raise AppError(
+                        409,
+                        "count_correction_request_conflict",
+                        translate("scanning.count_correction_request_conflict"),
+                    )
+                return
+
+            scans = db.scalars(
+                _ordered_scans(session_id)
+                .where(ScanRecord.catalog_item_id == catalog_item_id, ScanRecord.status == "matched")
+                .limit(quantity)
+                .with_for_update()
+            ).all()
+            if len(scans) < quantity:
+                raise AppError(409, "count_correction_stale", translate("scanning.count_correction_stale"))
+
+            db.add(CountCorrectionRequest(
+                session_id=session_id,
+                request_id=request_id,
+                catalog_item_id=catalog_item_id,
+                quantity=quantity,
+            ))
+            for scan in scans:
+                db.add(RemovedScanRequest(
+                    request_id=scan.client_request_id, session_id=session_id, scanned_ean=scan.scanned_ean,
+                ))
+                db.delete(scan)
+            inventory_session.updated_at = datetime.now(UTC)
+    except SQLAlchemyError as error:
+        db.rollback()
+        raise AppError(
+            503, "service_unavailable", translate("scanning.count_correction_unavailable"),
+        ) from error
+
+
 def get_scan_records(db: Session, session_id: uuid.UUID) -> list[ScanRecord]:
     """Return one session's activity newest first with deterministic ties."""
 
@@ -163,7 +213,7 @@ def get_scan_records(db: Session, session_id: uuid.UUID) -> list[ScanRecord]:
 
 
 def _locked_inventory_session(db: Session, session_id: uuid.UUID) -> InventorySession | None:
-    # Use the same lock for submissions and undos so the latest check holds until commit.
+    # Serialize submissions, undos, and corrections within a session until commit.
     return db.get(InventorySession, session_id, with_for_update=True)
 
 
@@ -175,18 +225,25 @@ def _ordered_scans(session_id: uuid.UUID) -> Select[tuple[ScanRecord]]:
     )
 
 
+def _previous_scan_request(db: Session, request_id: uuid.UUID) -> ScanRecord | RemovedScanRequest | None:
+    existing = db.scalar(select(ScanRecord).where(ScanRecord.client_request_id == request_id))
+    return existing if existing is not None else db.get(RemovedScanRequest, request_id)
+
+
 def _reuse_existing(
     db: Session,
-    existing: ScanRecord,
+    existing: ScanRecord | RemovedScanRequest,
     session_id: uuid.UUID,
     normalized_ean: str,
-) -> ScanResult:
+) -> ScanResult | None:
     if existing.session_id != session_id or existing.scanned_ean != normalized_ean:
         raise AppError(
             409,
             "request_id_conflict",
             translate("scanning.request_id_conflict"),
         )
+    if isinstance(existing, RemovedScanRequest):
+        return None  # A corrected scan must not be restored by a retry.
     return ScanResult(existing, _summary_for(db, session_id, existing))
 
 

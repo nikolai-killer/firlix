@@ -1,5 +1,5 @@
 import type { MouseEventHandler } from "react";
-import { Button } from "../../components/Button";
+import { Button } from "./Button";
 
 interface TableDeleteButtonProps {
   label: string;

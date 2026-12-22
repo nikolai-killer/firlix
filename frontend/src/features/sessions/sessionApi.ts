@@ -48,6 +48,15 @@ export async function readSessionItems(sessionId: string): Promise<ItemSummaryRe
   }));
 }
 
+export function correctItemCount(
+  sessionId: string, itemId: string, quantity: number, requestId: string, csrfToken: string,
+): Promise<void> {
+  return apiRequest<void>(`/sessions/${encodeURIComponent(sessionId)}/items/${encodeURIComponent(itemId)}/corrections`, {
+    method: "POST",
+    body: JSON.stringify({ requestId, quantity }),
+  }, csrfToken);
+}
+
 export function exportSession(sessionId: string) {
   return apiDownload(`/sessions/${encodeURIComponent(sessionId)}/export.csv`);
 }

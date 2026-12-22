@@ -48,6 +48,42 @@ function mockSessionReviewApi({
   });
 }
 
+const item = {
+  catalogItemId: "item-a", companyName: "North Star Books", articleNumber: "0042", description: "Small atlas",
+  ean: "000123", unitPrice: "5.00",
+};
+
+type CorrectionRequest = { requestId: string; quantity: number };
+
+function mockCountCorrectionApi(initialCount: number, correct: (request: CorrectionRequest, update: (count: number) => void) => Response) {
+  let count = initialCount;
+  const requests: CorrectionRequest[] = [];
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const path = new URL(String(input)).pathname.replace("/api/v1/sessions/session-only-1", "");
+    switch (path) {
+      case "": return jsonResponse({ ...session, totalScans: count + 1, matchedScans: count });
+      case "/scans": return jsonResponse([
+        ...Array.from({ length: count }, (_, index) => ({ id: `match-${index}`, ean: item.ean, status: "matched", description: item.description, scannedAt: "2026-12-19T08:11:00Z" })),
+        { id: "unmatched", ean: "000999", status: "not_found", scannedAt: "2026-12-19T08:10:00Z" },
+      ]);
+      case "/items": return jsonResponse(count ? [{ ...item, count, summedPrice: (5 * count).toFixed(2) }] : []);
+      case "/items/item-a/corrections": {
+        expect(init?.method).toBe("POST");
+        expect(new Headers(init?.headers).get("X-CSRF-Token")).toBe("csrf");
+        const request = JSON.parse(String(init?.body)) as CorrectionRequest;
+        requests.push(request);
+        return correct(request, (newCount) => { count = newCount; });
+      }
+      default: throw new Error(`Unexpected session review request: ${path}`);
+    }
+  });
+  return requests;
+}
+
+function renderReview() {
+  render(<LocaleProvider initialLocale="en"><SessionReview session={session} csrfToken="csrf" onBack={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
+}
+
 describe("SessionReview", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
@@ -128,6 +164,118 @@ describe("SessionReview", () => {
     expect(new URL(String(exportUrl)).pathname).toBe("/api/v1/sessions/session-only-1/export.csv");
     expect(exportOptions).toEqual(expect.objectContaining({ credentials: "include" }));
     expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+  });
+
+  it("offers a bounded quantity at the end of the row and cancels without a mutation", async () => {
+    const requests = mockCountCorrectionApi(3, () => new Response(null, { status: 204 }));
+    const user = userEvent.setup();
+    renderReview();
+
+    const trigger = await screen.findByRole("button", { name: /remove scans for small atlas/iu });
+    const row = screen.getByRole("row", { name: /small atlas/iu });
+    expect(within(row).getAllByRole("cell").at(-1)).toContainElement(trigger);
+    await user.click(trigger);
+    const dialog = within(screen.getByRole("dialog", { name: "Remove scans" }));
+    const input = dialog.getByRole("spinbutton", { name: "Quantity to remove" });
+    expect(input).toHaveValue(1);
+    expect(input).toHaveAttribute("min", "1");
+    expect(input).toHaveAttribute("max", "3");
+    expect(input).toHaveFocus();
+    expect(dialog.getByText("Small atlas")).toBeInTheDocument();
+
+    for (const invalid of ["0", "1.5", "4"]) {
+      await user.clear(input);
+      await user.type(input, invalid);
+      await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+      expect(dialog.getByRole("alert")).toHaveTextContent("Enter a whole number between 1 and 3.");
+    }
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(requests).toHaveLength(0);
+  });
+
+  it("refreshes the summary, totals, and history after the full count is removed", async () => {
+    const requests = mockCountCorrectionApi(2, (_request, update) => {
+      update(0);
+      return new Response(null, { status: 204 });
+    });
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: /remove scans for small atlas/iu }));
+    const dialog = within(screen.getByRole("dialog", { name: "Remove scans" }));
+    const input = dialog.getByRole("spinbutton");
+    await user.clear(input);
+    await user.type(input, "2");
+    await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Scans for Small atlas removed.");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("rowheader", { name: "Small atlas" })).not.toBeInTheDocument();
+    expect(screen.getByText("Scan attempts").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Matched scans").parentElement).toHaveTextContent("0");
+    const recent = within(screen.getByRole("region", { name: "Recent scans" }));
+    expect(recent.getAllByRole("listitem")).toHaveLength(1);
+    expect(recent.getByText("Not found")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: session.name })).toHaveFocus();
+    expect(requests).toEqual([{ quantity: 2, requestId: expect.any(String) }]);
+  });
+
+  it("refreshes a stale count and requires a new valid confirmation", async () => {
+    let stale = true;
+    const requests = mockCountCorrectionApi(3, (_request, update) => {
+      if (stale) {
+        stale = false;
+        update(1);
+        return jsonResponse({ code: "count_correction_stale" }, 409);
+      }
+      update(0);
+      return new Response(null, { status: 204 });
+    });
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: /remove scans for small atlas/iu }));
+    const dialog = within(screen.getByRole("dialog", { name: "Remove scans" }));
+    const input = dialog.getByRole("spinbutton");
+    await user.clear(input);
+    await user.type(input, "3");
+    await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent("No scans were removed. Choose a new quantity.");
+    expect(input).toHaveAttribute("max", "1");
+    expect(input).toHaveValue(3);
+    expect(requests).toHaveLength(1);
+    await user.clear(input);
+    await user.type(input, "1");
+    await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+    await screen.findByRole("status");
+    expect(requests.map(({ quantity }) => quantity)).toEqual([3, 1]);
+    expect(requests[0].requestId).not.toEqual(requests[1].requestId);
+  });
+
+  it("retries an unconfirmed correction using the same request and quantity", async () => {
+    let responseLost = true;
+    const requests = mockCountCorrectionApi(3, (_request, update) => {
+      if (responseLost) {
+        responseLost = false;
+        update(2);
+        throw new TypeError("Connection closed before response");
+      }
+      return new Response(null, { status: 204 });
+    });
+    const user = userEvent.setup();
+    renderReview();
+    await user.click(await screen.findByRole("button", { name: /remove scans for small atlas/iu }));
+    const dialog = within(screen.getByRole("dialog", { name: "Remove scans" }));
+    await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+    expect(await dialog.findByRole("alert")).toBeInTheDocument();
+    expect(dialog.getByRole("spinbutton")).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("status");
+
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toEqual(requests[1]);
+    expect(screen.getByText("Matched scans").parentElement).toHaveTextContent("2");
   });
 
   it("returns to the chooser without losing the signed-in session context", async () => {

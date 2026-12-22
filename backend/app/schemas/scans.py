@@ -14,6 +14,13 @@ class ScanSubmissionRequest(BaseModel):
     ean: str = Field(max_length=64)
 
 
+class CountCorrectionSubmission(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    request_id: uuid.UUID = Field(alias="requestId")
+    quantity: int = Field(strict=True, ge=1, le=2**63 - 1)
+
+
 class ScanRecordResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
