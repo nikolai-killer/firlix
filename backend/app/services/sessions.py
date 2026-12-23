@@ -47,9 +47,10 @@ def _scan_count_subquery():
     )
 
 
-def create_inventory_session(db: Session, name: str) -> SessionResponse:
+def add_inventory_session(db: Session, name: str) -> InventorySession:
+    """Stage a new session in the caller's transaction."""
     cleaned_name = name.strip()
-    if not cleaned_name or len(cleaned_name) > 200:
+    if not cleaned_name or len(cleaned_name) > 200 or "\x00" in cleaned_name:
         raise AppError(
             422,
             "validation_error",
@@ -59,6 +60,11 @@ def create_inventory_session(db: Session, name: str) -> SessionResponse:
 
     inventory_session = InventorySession(name=cleaned_name)
     db.add(inventory_session)
+    return inventory_session
+
+
+def create_inventory_session(db: Session, name: str) -> SessionResponse:
+    inventory_session = add_inventory_session(db, name)
     db.commit()
     db.refresh(inventory_session)
     return _session_response(inventory_session, total_scans=0, matched_scans=0)

@@ -339,7 +339,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .empty-state { margin: 0; padding: 17px; border: 1px dashed #cbd2df; border-radius: 8px; background: var(--color-surface-muted); color: var(--color-text-secondary); }
 
 .session-chooser__layout { display: grid; grid-template-columns: minmax(270px, 0.82fr) minmax(0, 1.4fr); align-items: start; gap: 20px; }
+.session-chooser__actions { display: grid; min-width: 0; gap: 12px; }
 .session-create { border-top: 3px solid var(--color-primary); }
+.session-import { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 14px; box-shadow: none; }
+.session-import h2 { margin: 0; font-size: 15px; }
+.session-import .button { min-height: 44px; }
+.session-import-dialog__fields { display: grid; gap: 16px; margin-top: 16px; }
 .session-list { min-height: 240px; }
 .session-list__items { margin: 0; padding: 0; list-style: none; }
 .session-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid var(--color-border); }

@@ -56,6 +56,88 @@ describe("AuthenticatedApp", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it("imports a named session from the chooser and opens its summary before continuing", async () => {
+    const restored = { ...savedSession, id: "restored", name: "Restored count", totalScans: 0, matchedScans: 0 };
+    const requests: RequestInit[] = [];
+    const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const { pathname } = new URL(String(input));
+      if (pathname === "/api/v1/sessions/import") {
+        requests.push(init ?? {});
+        return jsonResponse(restored);
+      }
+      if (pathname === "/api/v1/sessions/restored") return jsonResponse(restored);
+      if (pathname === "/api/v1/sessions/restored/scans") return jsonResponse([]);
+      if (pathname === "/api/v1/sessions/restored/items") return jsonResponse([{
+        catalogItemId: "item-1", companyName: "Supplier", articleNumber: "A1", description: "Imported toy",
+        ean: "00042", count: 12, importedCount: 12, unitPrice: "2.50", summedPrice: "30.00",
+      }]);
+      return defaultFetch(input, init);
+    });
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="en"><ThemeProvider><AuthenticatedApp /></ThemeProvider></LocaleProvider>);
+
+    const entry = await screen.findByRole("region", { name: "Session Import" });
+    await user.click(within(entry).getByRole("button", { name: "Import CSV" }));
+    const dialog = screen.getByRole("dialog", { name: "Session Import" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Session name" }), "  Restored count  ");
+    const file = new File(["Firlix CSV"], "export.csv", { type: "text/csv" });
+    await user.upload(within(dialog).getByLabelText("CSV file"), file);
+    await user.click(within(dialog).getByRole("button", { name: "Import session" }));
+
+    expect(await screen.findByRole("heading", { name: "Restored count", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByText("Imported toy")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /remove scans for imported toy/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download CSV" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(requests).toHaveLength(1);
+    expect(requests[0].method).toBe("POST");
+    expect(new Headers(requests[0].headers).get("X-CSRF-Token")).toBe("csrf");
+    const body = requests[0].body as FormData;
+    expect(body.get("name")).toBe("Restored count");
+    expect(body.get("file")).toBe(file);
+
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("button", { name: "Summary" })).toBeInTheDocument();
+  });
+
+  it("keeps the German import dialog open with the selected file when the CSV is rejected", async () => {
+    const defaultFetch = vi.mocked(fetch).getMockImplementation()!;
+    const importRequests = vi.fn(() => new Response(JSON.stringify({
+      code: "invalid_session_import", message: "Zeile 2: Der Gesamtpreis stimmt nicht mit den angegebenen Werten überein.",
+    }), { status: 422, headers: { "Content-Type": "application/json" } }));
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (new URL(String(input)).pathname === "/api/v1/sessions/import") return importRequests();
+      return defaultFetch(input, init);
+    });
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="de"><ThemeProvider><AuthenticatedApp /></ThemeProvider></LocaleProvider>);
+
+    const entry = await screen.findByRole("region", { name: "Session Import" });
+    const opener = within(entry).getByRole("button", { name: "CSV importieren" });
+    await user.click(opener);
+    const dialog = within(screen.getByRole("dialog", { name: "Session Import" }));
+    const submit = dialog.getByRole("button", { name: "Session importieren" });
+    await user.click(submit);
+    expect(dialog.getByText("Wähle eine CSV-Datei aus.")).toBeInTheDocument();
+    expect(dialog.getByText("Gib einen Namen für die neue Session ein.")).toBeInTheDocument();
+    expect(importRequests).not.toHaveBeenCalled();
+
+    const name = dialog.getByRole("textbox", { name: "Sessionname" });
+    const file = dialog.getByLabelText("CSV-Datei") as HTMLInputElement;
+    await user.type(name, "Neue Inventur");
+    await user.upload(file, new File(["bad total"], "export.csv", { type: "text/csv" }));
+    await user.click(submit);
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Zeile 2: Der Gesamtpreis stimmt nicht");
+    expect(name).toHaveValue("Neue Inventur");
+    expect(file.files?.[0]?.name).toBe("export.csv");
+    expect(importRequests).toHaveBeenCalledTimes(1);
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
   it("browses suppliers by priority and restores detail through browser history and refresh", async () => {
     const user = userEvent.setup();
     const app = () => (

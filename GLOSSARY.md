@@ -13,7 +13,13 @@ A business that provides catalog data for products handled by Firlix. The domain
 A supplier-associated product record used to identify a product during an inventory-count session. Its identifying details include an article number and EAN.
 
 ## Inventory-count session
-A named unit of work in which an operator records barcode scans while counting inventory. The session review summarizes matched scans; it is not a persistent stock-on-hand balance.
+A named unit of work in which an operator counts inventory. Its item counts are not a persistent stock-on-hand balance.
+
+## Session-summary CSV
+An export of an inventory-count session’s matched-item counts and values. It does not contain the original scan attempts.
+
+## Session import
+The creation of a new inventory-count session from the counts and values in a session-summary CSV. The new session can be used to continue counting.
 
 ## Scan attempt
 One barcode submission during an inventory-count session. Re-scanning the same barcode is a separate attempt. An attempt is matched, not found, or ambiguous.
@@ -24,8 +30,11 @@ The removal of the most recent scan attempt from an inventory-count session. Eac
 ## Matched scan
 A scan attempt resolved to one catalog item. Matched scans contribute to that item's count and the session summary.
 
+## Imported starting count
+The quantity and value carried into a new inventory-count session for one catalog item by a session import. It is not a scan attempt and is unaffected by scan undo or count correction.
+
 ## Session total price
-The sum of the prices recorded at scan time for all matched scans still in an inventory-count session. Each remaining matched scan contributes separately.
+The sum of any imported starting values and the prices recorded at scan time for all matched scans still in the session.
 
 ## Count correction
 The removal of a chosen number of matched scans for one catalog item from an inventory-count session. It does not change the catalog item or any other session.

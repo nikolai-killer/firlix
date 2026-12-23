@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 from app.core.auth import require_authenticated_operator, require_csrf
 from app.db.engine import get_db
 from app.models import ScanRecord
-from app.schemas.scans import ScanRecordResponse, ScanSubmissionRequest, ScanSubmissionResponse
+from app.schemas.scans import ItemSummaryResponse, ScanRecordResponse, ScanSubmissionRequest, ScanSubmissionResponse
 from app.services.scanning import get_scan_records, process_scan, undo_scan
-from app.services.session_summaries import ItemSummary, format_money
+from app.services.session_summaries import format_money
 
 router = APIRouter(dependencies=[Depends(require_authenticated_operator)])
 
@@ -38,20 +38,6 @@ def _optional_money(value: Decimal | None) -> str | None:
     return format_money(value) if value is not None else None
 
 
-def _summary_response(summary: ItemSummary):
-    return {
-        "catalog_item_id": summary.catalog_item_id,
-        "company_name": summary.company_name,
-        "article_number": summary.article_number,
-        "description": summary.description,
-        "ean": summary.ean,
-        "count": summary.count,
-        "unit_price": summary.unit_price,
-        "summed_price": summary.summed_price,
-        "latest_scan_at": summary.latest_scan_at,
-    }
-
-
 @router.post(
     "/sessions/{session_id}/scans",
     response_model=ScanSubmissionResponse,
@@ -74,7 +60,8 @@ def submit_scan(
     return ScanSubmissionResponse(
         record=_record_response(result.record),
         item_summary=(
-            _summary_response(result.item_summary) if result.item_summary is not None else None
+            ItemSummaryResponse.model_validate(result.item_summary, from_attributes=True)
+            if result.item_summary is not None else None
         ),
     )
 

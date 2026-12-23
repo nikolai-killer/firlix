@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -42,6 +42,23 @@ class ScanRecord(Base):
     netto_price_at_scan: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     discount_percent_at_scan: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     unit_price_at_scan: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+
+
+class ImportedStartingCount(Base):
+    __tablename__ = "imported_starting_counts"
+    __table_args__ = (CheckConstraint("quantity > 0", name="ck_imported_starting_count_quantity"),)
+
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inventory_sessions.id", ondelete="CASCADE"), primary_key=True)
+    # Historical identity: a later catalog deletion must not erase these counts.
+    catalog_item_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    company_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    article_number: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    ean: Mapped[str] = mapped_column(String(64), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    # A missing unit price represents a "Varies" row; only its total is known.
+    unit_price_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    total_price_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
 class CountCorrectionRequest(Base):

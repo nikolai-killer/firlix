@@ -57,11 +57,14 @@ class ItemSummaryResponse(BaseModel):
     count: int
     unit_price: str = Field(alias="unitPrice")
     summed_price: str = Field(alias="summedPrice")
-    latest_scan_at: datetime = Field(alias="latestScanAt")
+    latest_scan_at: datetime | None = Field(alias="latestScanAt")
+    imported_count: int = Field(default=0, alias="importedCount")
 
     @field_validator("latest_scan_at", mode="before")
     @classmethod
-    def ensure_timezone(cls, value: datetime) -> datetime:
+    def ensure_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value.astimezone(timezone.utc)

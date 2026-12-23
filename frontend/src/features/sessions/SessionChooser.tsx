@@ -5,6 +5,7 @@ import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
+import { SessionImportDialog } from "./SessionImportDialog";
 import { createSession, listSessions } from "./sessionApi";
 
 interface SessionChooserProps {
@@ -19,6 +20,7 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
   const [sessions, setSessions] = useState<InventorySession[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [error, setError] = useState<LocalizedMessage | null>(null);
 
   useEffect(() => {
@@ -72,27 +74,35 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
       </header>
       {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
       <div className="session-chooser__layout">
-        <section className="panel session-create" aria-labelledby="new-session-heading">
-          <div className="panel-heading">
-            <div>
-              <h2 id="new-session-heading">{t("sessions.chooser.createTitle")}</h2>
-              <p>{t("sessions.chooser.createIntro")}</p>
+        <div className="session-chooser__actions">
+          <section className="panel session-create" aria-labelledby="new-session-heading">
+            <div className="panel-heading">
+              <div>
+                <h2 id="new-session-heading">{t("sessions.chooser.createTitle")}</h2>
+                <p>{t("sessions.chooser.createIntro")}</p>
+              </div>
             </div>
-          </div>
-          <form className="stack-form" onSubmit={handleCreate}>
-            <FormField id="session-name" label={t("sessions.chooser.name")}>
-              <input
-                id="session-name"
-                name="sessionName"
-                autoComplete="off"
-                maxLength={120}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </FormField>
-            <Button type="submit" disabled={creating}>{creating ? t("sessions.chooser.creating") : t("sessions.chooser.create")}</Button>
-          </form>
-        </section>
+            <form className="stack-form" onSubmit={handleCreate}>
+              <FormField id="session-name" label={t("sessions.chooser.name")}>
+                <input
+                  id="session-name"
+                  name="sessionName"
+                  autoComplete="off"
+                  maxLength={120}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </FormField>
+              <Button type="submit" disabled={creating}>{creating ? t("sessions.chooser.creating") : t("sessions.chooser.create")}</Button>
+            </form>
+          </section>
+          <section className="panel session-import" aria-labelledby="session-import-heading">
+            <h2 id="session-import-heading">{t("sessions.import.title")}</h2>
+            <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setImportOpen(true)}>
+              {t("sessions.import.open")}
+            </Button>
+          </section>
+        </div>
         <section className="panel session-list" aria-labelledby="saved-session-heading">
           <div className="panel-heading">
             <div>
@@ -129,6 +139,16 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
           )}
         </section>
       </div>
+      {importOpen && (
+        <SessionImportDialog
+          csrfToken={csrfToken}
+          onClose={() => setImportOpen(false)}
+          onImported={(session) => {
+            setImportOpen(false);
+            (onReview ?? onSelect)(session);
+          }}
+        />
+      )}
     </div>
   );
 }

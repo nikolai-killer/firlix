@@ -26,6 +26,7 @@ CSV_HEADERS = (
     "Anzahl",
     "Gesamtpreis",
 )
+CSV_TOTAL_LABEL = "Gesamtpreis:"
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _BERLIN = ZoneInfo("Europe/Berlin")
 _INVALID_FILENAME_CHARS = re.compile(r'[\x00-\x1f\x7f-\x9f<>:"/\\|?*]+')
@@ -65,7 +66,7 @@ def export_session_csv(db: Session, session_id: uuid.UUID) -> SessionCsvExport:
                 summary.summed_price,
             )
         )
-    writer.writerow(("", "", "", "", "", "Gesamtpreis:", format_money(total_price)))
+    writer.writerow(("", "", "", "", "", CSV_TOTAL_LABEL, format_money(total_price)))
 
     created_at = inventory_session.created_at
     if created_at.tzinfo is None:
@@ -87,6 +88,12 @@ def _portable_filename(name: str, suffix: str) -> str:
     limit = _MAX_FILENAME_BYTES - len(suffix)  # The date and extension are ASCII.
     stem = stem.encode("utf-8")[:limit].decode("utf-8", "ignore").rstrip(" .")
     return (stem or "inventory-session") + suffix
+
+
+def unescape_csv_text(value: str) -> str:
+    if value.startswith("'") and value[1:].startswith(_FORMULA_PREFIXES):
+        return value[1:]
+    return value
 
 
 def _escape_formula_text(value: str) -> str:

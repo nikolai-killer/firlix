@@ -27,6 +27,13 @@ export function createSession(name: string, csrfToken: string): Promise<Inventor
   }, csrfToken);
 }
 
+export function importSession(file: File, name: string, csrfToken: string): Promise<InventorySession> {
+  const body = new FormData();
+  body.set("file", file);
+  body.set("name", name);
+  return apiRequest<InventorySession>("/sessions/import", { method: "POST", body }, csrfToken);
+}
+
 export function deleteSession(sessionId: string, csrfToken: string): Promise<void> {
   return apiRequest<void>(`/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }, csrfToken);
 }

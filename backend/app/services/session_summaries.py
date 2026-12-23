@@ -1,4 +1,4 @@
-"""Derived, session-scoped summaries from immutable scan snapshots."""
+"""Derived, session-scoped summaries of scan snapshots and starting counts."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.localization import translate
-from app.models import InventorySession, ScanRecord
+from app.models import ImportedStartingCount, InventorySession, ScanRecord
 
 _CENT = Decimal("0.01")
+VARIABLE_UNIT_PRICE = "Varies"
 
 
 def format_money(value: Decimal) -> str:
@@ -30,11 +31,12 @@ class ItemSummary:
     count: int
     unit_price: str
     summed_price: str
-    latest_scan_at: datetime
+    latest_scan_at: datetime | None
+    imported_count: int = 0
 
 
 def get_item_summaries(db: Session, session_id: uuid.UUID) -> list[ItemSummary]:
-    """Aggregate matched events for one session using scan-time prices/names."""
+    """Aggregate imported starting counts and matched scans using their frozen values."""
 
     if db.get(InventorySession, session_id) is None:
         raise AppError(404, "not_found", translate("session_summaries.session_not_found"))
@@ -48,33 +50,59 @@ def get_item_summaries(db: Session, session_id: uuid.UUID) -> list[ItemSummary]:
         )
         .order_by(ScanRecord.scanned_at.desc(), ScanRecord.id.desc())
     ).all()
-
     groups: dict[uuid.UUID, list[ScanRecord]] = defaultdict(list)
     for scan in matched_scans:
         groups[scan.catalog_item_id].append(scan)
 
-    summaries: list[ItemSummary] = []
-    for catalog_item_id, scans in groups.items():
-        latest = scans[0]
-        prices = {scan.unit_price_at_scan for scan in scans}
-        summed_price = sum(
-            (scan.unit_price_at_scan for scan in scans), start=Decimal("0.00")
+    starting_counts = {
+        row.catalog_item_id: row for row in db.scalars(
+            select(ImportedStartingCount).where(ImportedStartingCount.session_id == session_id)
         )
-        summaries.append(
-            ItemSummary(
-                catalog_item_id=catalog_item_id,
-                company_name=latest.company_name_at_scan or "",
-                article_number=latest.article_number_at_scan or "",
-                description=latest.description_at_scan or "",
-                ean=latest.ean_at_scan or "",
-                count=len(scans),
-                unit_price=format_money(next(iter(prices))) if len(prices) == 1 else "Varies",
-                summed_price=format_money(summed_price),
-                latest_scan_at=latest.scanned_at,
-            )
-        )
-
+    }
+    summaries = [
+        _summarize_item(item_id, groups.get(item_id, []), starting_counts.get(item_id))
+        for item_id in groups.keys() | starting_counts.keys()
+    ]
     return sorted(
         summaries,
         key=lambda summary: (summary.description.casefold(), summary.description, str(summary.catalog_item_id)),
+    )
+
+
+def _summarize_item(
+    item_id: uuid.UUID, scans: list[ScanRecord], starting: ImportedStartingCount | None,
+) -> ItemSummary:
+    prices = {scan.unit_price_at_scan for scan in scans}
+    summed_price = sum((scan.unit_price_at_scan for scan in scans), start=Decimal("0.00"))
+    if starting is not None:
+        prices.add(None if starting.unit_price_cents is None else Decimal(starting.unit_price_cents) * _CENT)
+        summed_price += Decimal(starting.total_price_cents) * _CENT
+    unit_price = VARIABLE_UNIT_PRICE
+    if len(prices) == 1 and None not in prices:
+        unit_price = format_money(next(iter(prices)))
+
+    latest = scans[0] if scans else None
+    if latest is not None:
+        company_name = latest.company_name_at_scan or ""
+        article_number = latest.article_number_at_scan or ""
+        description = latest.description_at_scan or ""
+        ean = latest.ean_at_scan or ""
+    else:
+        assert starting is not None
+        company_name, article_number, description, ean = (
+            starting.company_name, starting.article_number, starting.description, starting.ean,
+        )
+
+    imported_count = starting.quantity if starting is not None else 0
+    return ItemSummary(
+        catalog_item_id=item_id,
+        company_name=company_name,
+        article_number=article_number,
+        description=description,
+        ean=ean,
+        count=len(scans) + imported_count,
+        unit_price=unit_price,
+        summed_price=format_money(summed_price),
+        latest_scan_at=latest.scanned_at if latest is not None else None,
+        imported_count=imported_count,
     )

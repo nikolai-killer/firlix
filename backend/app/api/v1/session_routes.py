@@ -1,11 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_authenticated_operator, require_csrf
 from app.db.engine import get_db
 from app.schemas.sessions import CreateSessionRequest, SessionResponse
+from app.services.session_import import MAX_SESSION_CSV_BYTES, import_session_csv
 from app.services.sessions import (
     create_inventory_session,
     delete_inventory_session,
@@ -36,6 +37,20 @@ def create_session(
     db: Session = Depends(get_db),
 ) -> SessionResponse:
     return create_inventory_session(db, payload.name)
+
+
+@router.post(
+    "/import",
+    response_model=SessionResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_csrf)],
+)
+def import_session(
+    name: str = Form(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+) -> SessionResponse:
+    return import_session_csv(db, name, file.file.read(MAX_SESSION_CSV_BYTES + 1))
 
 
 @router.get(

@@ -22,7 +22,8 @@ export interface ItemSummaryRecord {
   count: number;
   unitPrice: string;
   summedPrice: string;
-  latestScanAt?: string;
+  latestScanAt?: string | null;
+  importedCount?: number;
 }
 
 export interface ScanRecord {
