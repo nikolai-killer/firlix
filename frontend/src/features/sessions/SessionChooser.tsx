@@ -105,10 +105,7 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
         </div>
         <section className="panel session-list" aria-labelledby="saved-session-heading">
           <div className="panel-heading">
-            <div>
-              <h2 id="saved-session-heading">{t("sessions.chooser.savedTitle")}</h2>
-              <p>{t("sessions.chooser.savedIntro")}</p>
-            </div>
+            <h2 id="saved-session-heading">{t("sessions.chooser.savedTitle")}</h2>
           </div>
           {loading && <p className="quiet-message" role="status">{t("sessions.chooser.loading")}</p>}
           {!loading && sessions.length === 0 && (
@@ -118,21 +115,26 @@ export function SessionChooser({ csrfToken, onSelect, onReview }: SessionChooser
             <ul className="session-list__items">
               {sessions.map((session) => (
                 <li className="session-row" key={session.id}>
-                  <div className="session-row__details">
-                    <h3>{session.name}</h3>
-                    <p>{formatDate(session.createdAt, { dateStyle: "medium" })}</p>
-                    <p className="session-row__counts">{t(session.totalScans === 1 ? "sessions.chooser.counts.one" : "sessions.chooser.counts.other", { total: formatNumber(session.totalScans), matched: formatNumber(session.matchedScans) })}</p>
-                  </div>
-                  <div className="session-row__actions">
-                    <Button type="button" variant="secondary" onClick={() => onSelect(session)}>
-                      {t("sessions.chooser.continue", { name: session.name })}
+                  <button
+                    type="button"
+                    className="session-row__resume"
+                    aria-label={t("sessions.chooser.continue", { name: session.name })}
+                    aria-describedby={`session-meta-${session.id}`}
+                    onClick={() => onSelect(session)}
+                  >
+                    <span className="session-row__name">{session.name}</span>
+                    <span className="session-row__meta" id={`session-meta-${session.id}`}>
+                      {formatDate(session.createdAt, { dateStyle: "medium" })} · {t(
+                        session.matchedScans === 1 ? "sessions.chooser.itemCount.one" : "sessions.chooser.itemCount.other",
+                        { count: formatNumber(session.matchedScans) },
+                      )}
+                    </span>
+                  </button>
+                  {onReview && (
+                    <Button type="button" variant="quiet" className="session-row__review" onClick={() => onReview(session)}>
+                      {t("sessions.chooser.review")}
                     </Button>
-                    {onReview && (
-                      <Button type="button" variant="quiet" onClick={() => onReview(session)}>
-                        {t("sessions.chooser.review")}
-                      </Button>
-                    )}
-                  </div>
+                  )}
                 </li>
               ))}
             </ul>

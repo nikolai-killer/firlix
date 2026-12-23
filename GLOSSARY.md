@@ -44,3 +44,15 @@ A scan attempt for which no catalog item can be identified. It remains part of t
 
 ## Ambiguous
 A scan attempt that cannot be resolved to one catalog item. It remains part of the session's scan history but does not contribute to matched-item totals.
+
+## Scan span
+The elapsed time from the first to the last scan attempt still in an inventory-count session. It includes breaks, including time between visits to the same session.
+
+## Scan pace
+The number of scan attempts after the first, per minute of scan span. The first attempt starts the clock.
+
+## Longest scan gap
+The longest elapsed time between consecutive scan attempts still in an inventory-count session.
+
+## Scan match rate
+The share of scan attempts still in an inventory-count session that matched a catalog item. Imported starting counts are not scan attempts.

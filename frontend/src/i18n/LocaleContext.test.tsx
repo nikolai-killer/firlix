@@ -59,7 +59,7 @@ describe("LocaleProvider", () => {
       expect(placeholders(catalogs.en[key])).toEqual(placeholders(catalogs.de[key]));
     }
 
-    expect(formatMessage("de", "sessions.chooser.counts.one", { total: 1, matched: 2 })).toBe("1 Scan · 2 Treffer");
-    expect(formatMessage("en", "sessions.chooser.counts.one", { total: 1, matched: 2 })).toBe("1 scan · 2 matched");
+    expect(formatMessage("de", "sessions.chooser.itemCount.one", { count: 1 })).toBe("1 Artikel");
+    expect(formatMessage("en", "sessions.chooser.itemCount.one", { count: 1 })).toBe("1 item");
   });
 });

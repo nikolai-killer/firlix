@@ -56,7 +56,7 @@ describe("SessionChooser", () => {
     expect(new Headers(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf");
   });
 
-  it("shows only continue and review actions for saved sessions", async () => {
+  it("resumes from the session details and opens the summary separately", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [savedSession] }));
     const onSelect = vi.fn();
     const onReview = vi.fn();
@@ -67,30 +67,38 @@ describe("SessionChooser", () => {
       </LocaleProvider>,
     );
 
-    const continueButton = await screen.findByRole("button", { name: "Continue Spring shelves" });
-    const reviewButton = screen.getByRole("button", { name: "Summary" });
-    const sessionRow = screen.getByRole("heading", { name: "Spring shelves" }).closest("li");
-    expect(sessionRow).not.toBeNull();
-    expect(within(sessionRow as HTMLElement).getAllByRole("button")).toHaveLength(2);
-    expect(screen.getByText(/14 scans/)).toBeInTheDocument();
-    expect(screen.getByText(/12 matched/)).toBeInTheDocument();
+    const row = within(await screen.findByRole("listitem"));
+    const continueButton = row.getByRole("button", { name: "Continue Spring shelves" });
+    const reviewButton = row.getByRole("button", { name: "Summary" });
+    expect(row.getAllByRole("button")).toEqual([continueButton, reviewButton]);
+    expect(row.getAllByText(/Spring shelves/)).toEqual([within(continueButton).getByText(savedSession.name)]);
+    expect(row.queryByText(/scans|matched/i)).not.toBeInTheDocument();
+    expect(continueButton).toHaveAccessibleDescription(/.+ · 12 items$/);
 
-    await user.click(continueButton);
+    await user.click(within(continueButton).getByText(/12 items/));
     expect(onSelect).toHaveBeenCalledWith(savedSession);
-    await user.click(reviewButton);
+    expect(onReview).not.toHaveBeenCalled();
+
+    await user.tab();
+    expect(reviewButton).toHaveFocus();
+    await user.keyboard("{Enter}");
     expect(onReview).toHaveBeenCalledWith(savedSession);
+    expect(onSelect).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("uses concise German labels for saved-session actions", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [savedSession] }));
+  it("shows only the matched item quantity in the German row details", async () => {
+    const session = { ...savedSession, totalScans: 5, matchedScans: 3 };
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ sessions: [session] }));
     render(
       <LocaleProvider initialLocale="de">
         <SessionChooser csrfToken="csrf" onSelect={vi.fn()} onReview={vi.fn()} />
       </LocaleProvider>,
     );
 
-    expect(await screen.findByRole("button", { name: "Spring shelves fortsetzen" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Zusammenfassung" })).toBeInTheDocument();
+    const row = within(await screen.findByRole("listitem"));
+    expect(row.getByRole("button", { name: "Spring shelves fortsetzen" })).toHaveAccessibleDescription(/.+ · 3 Artikel$/);
+    expect(row.queryByText(/Scans|Treffer/)).not.toBeInTheDocument();
+    expect(row.getByRole("button", { name: "Zusammenfassung" })).toBeInTheDocument();
   });
 });

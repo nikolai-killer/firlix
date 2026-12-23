@@ -490,8 +490,8 @@ describe("AuthenticatedApp", () => {
 
     const sidebar = within(screen.getByRole("complementary", { name: "Anwendungsnavigation" }));
     await user.click(sidebar.getByRole("button", { name: "Sessions" }));
-    const otherSessionHeading = await screen.findByRole("heading", { name: otherSession.name });
-    await user.click(within(otherSessionHeading.closest("li")!).getByRole("button", { name: "Zusammenfassung" }));
+    const otherSessionButton = await screen.findByRole("button", { name: "Autumn shelves fortsetzen" });
+    await user.click(within(otherSessionButton.closest("li")!).getByRole("button", { name: "Zusammenfassung" }));
     await user.click(await screen.findByRole("button", { name: "Fortsetzen" }));
 
     expect(await screen.findByRole("textbox", { name: "Barcode scannen" })).toBeInTheDocument();

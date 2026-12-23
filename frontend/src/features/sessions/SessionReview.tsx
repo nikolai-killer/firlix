@@ -6,7 +6,7 @@ import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { CountCorrectionDialog } from "./CountCorrectionDialog";
 import { ItemSummary, removableScanCount } from "./ItemSummary";
-import { RecentScans } from "./RecentScans";
+import { SessionMetrics } from "./SessionMetrics";
 import { deleteSession, exportSession, readSession, readSessionItems, readSessionScans } from "./sessionApi";
 
 interface SessionReviewProps {
@@ -178,7 +178,7 @@ export function SessionReview({ session, csrfToken, onContinue, onDeleted }: Ses
             setCorrectionStatus(null);
             setCorrectionItem(item);
           }} />
-          <RecentScans records={records} />
+          {!error && <SessionMetrics records={records} />}
         </>
       )}
       {correctionItem && (

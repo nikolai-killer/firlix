@@ -145,12 +145,10 @@ describe("SessionReview", () => {
     expect(within(itemRows[0]).getByRole("cell", { name: "North Star Books" })).toBeInTheDocument();
     expect(within(itemRows[1]).getByRole("rowheader")).toHaveTextContent("Zebra puzzle");
 
-    const recentScans = screen.getByRole("region", { name: "Recent scans" });
-    expect(within(recentScans).getByText("Newest scans first; consecutive scans of the same item are grouped.")).toBeInTheDocument();
-    const scanEntries = within(recentScans).getAllByRole("listitem");
-    expect(scanEntries).toHaveLength(2);
-    expect(scanEntries[0]).toHaveTextContent("000123");
-    expect(scanEntries[1]).toHaveTextContent("000999");
+    expect(screen.getByText("Distinct items").parentElement).toHaveTextContent("2");
+    expect(screen.queryByRole("region", { name: "Recent scans" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Items in this session" }).nextElementSibling)
+      .toBe(screen.getByRole("region", { name: "Metrics" }));
     expect(vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input)).pathname)).toEqual([
       "/api/v1/sessions/session-only-1",
       "/api/v1/sessions/session-only-1/scans",
@@ -165,6 +163,92 @@ describe("SessionReview", () => {
     expect(new URL(String(exportUrl)).pathname).toBe("/api/v1/sessions/session-only-1/export.csv");
     expect(exportOptions).toEqual(expect.objectContaining({ credentials: "include" }));
     expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+  });
+
+  it("uses all remaining attempts for the metrics and shows only cumulative counts in the timeline", async () => {
+    mockSessionReviewApi({
+      details: { ...session, totalScans: 4, matchedScans: 2 },
+      records: [
+        { id: "a4", status: "matched", ean: "123456", scannedAt: "2026-12-19T08:06:00Z" },
+        { id: "a1", status: "not_found", ean: "999999", scannedAt: "2026-12-19T08:00:00Z" },
+        { id: "a3", status: "ambiguous", ean: "777777", scannedAt: "2026-12-19T08:01:00Z" },
+        { id: "a2", status: "matched", ean: "123456", scannedAt: "2026-12-19T08:00:30Z" },
+      ],
+    });
+    const user = userEvent.setup();
+    renderReview();
+
+    const metrics = within(await screen.findByRole("region", { name: "Metrics" }));
+    expect(metrics.getByText("Scan span").nextElementSibling).toHaveTextContent("6m");
+    expect(metrics.getByText("Scans per minute").nextElementSibling).toHaveTextContent("0.5");
+    expect(metrics.getByText("Longest scan gap").nextElementSibling).toHaveTextContent("5m");
+    expect(metrics.getByText("Match rate").nextElementSibling).toHaveTextContent("50%");
+
+    const chart = within(metrics.getByRole("figure", { name: "Scan timeline" }));
+    const slider = chart.getByRole("slider", { name: "Explore scan timeline" });
+    await user.click(slider);
+    await user.keyboard("{ArrowRight}");
+    expect(slider).toHaveAttribute("aria-valuetext", "30s since first scan. Cumulative scan attempts: 2");
+    await user.keyboard("{End}");
+    expect(slider).toHaveAttribute("aria-valuetext", "6m since first scan. Cumulative scan attempts: 4");
+
+    expect(chart.queryByText("Scan timeline data")).not.toBeInTheDocument();
+  });
+
+  it("does not treat imported starting counts as scan attempts", async () => {
+    mockSessionReviewApi({
+      details: { ...session, totalScans: 0, matchedScans: 0 },
+      items: [{ ...item, count: 7, importedCount: 7, summedPrice: "35.00" }],
+    });
+    render(<LocaleProvider initialLocale="de"><SessionReview session={session} csrfToken="csrf" onContinue={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
+
+    const metrics = within(await screen.findByRole("region", { name: "Kennzahlen" }));
+    expect(screen.getByText("Verschiedene Artikel").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Scanversuche").parentElement).toHaveTextContent("0");
+    for (const label of ["Scan-Zeitraum", "Scans pro Minute", "Längste Scanpause", "Trefferquote"]) {
+      expect(metrics.getByText(label).nextElementSibling).toHaveTextContent("—");
+    }
+    expect(metrics.queryByRole("figure")).not.toBeInTheDocument();
+  });
+
+  it("includes time between visits and keeps the overnight pace nonzero when rounded", async () => {
+    mockSessionReviewApi({ records: [
+      { id: "a1", status: "matched", ean: "123456", scannedAt: "2026-12-19T17:00:00Z" },
+      { id: "a2", status: "not_found", ean: "999999", scannedAt: "2026-12-20T09:00:00Z" },
+    ] });
+    renderReview();
+
+    const metrics = within(await screen.findByRole("region", { name: "Metrics" }));
+    expect(metrics.getByText("Scan span").nextElementSibling).toHaveTextContent("16h");
+    expect(metrics.getByText("Longest scan gap").nextElementSibling).toHaveTextContent("16h");
+    expect(metrics.getByText("Scans per minute").nextElementSibling).toHaveTextContent("<0.1");
+  });
+
+  it("does not plot tied timestamps or divide by a zero scan span", async () => {
+    mockSessionReviewApi({ records: [
+      { id: "a1", status: "matched", ean: "123456", scannedAt: "2026-12-19T08:00:00.123456Z" },
+      { id: "a2", status: "not_found", ean: "999999", scannedAt: "2026-12-19T09:00:00.123456+01:00" },
+    ] });
+    renderReview();
+
+    const metrics = within(await screen.findByRole("region", { name: "Metrics" }));
+    expect(metrics.getByText("Scan span").nextElementSibling).toHaveTextContent("0s");
+    expect(metrics.getByText("Longest scan gap").nextElementSibling).toHaveTextContent("0s");
+    expect(metrics.getByText("Scans per minute").nextElementSibling).toHaveTextContent("—");
+    expect(metrics.getByText("Match rate").nextElementSibling).toHaveTextContent("50%");
+    expect(metrics.queryByRole("figure")).not.toBeInTheDocument();
+  });
+
+  it("distinguishes recorded scan times within the same millisecond", async () => {
+    mockSessionReviewApi({ records: [
+      { id: "a2", status: "matched", ean: "123456", scannedAt: "2026-12-19T08:00:00.123457Z" },
+      { id: "a1", status: "not_found", ean: "999999", scannedAt: "2026-12-19T08:00:00.123456Z" },
+    ] });
+    renderReview();
+
+    const metrics = within(await screen.findByRole("region", { name: "Metrics" }));
+    expect(metrics.getByText("Scan span").nextElementSibling).toHaveTextContent("0.000001s");
+    expect(metrics.getByRole("figure", { name: "Scan timeline" })).toBeInTheDocument();
   });
 
   it("offers a bounded quantity at the end of the row and cancels without a mutation", async () => {
@@ -196,7 +280,7 @@ describe("SessionReview", () => {
     expect(requests).toHaveLength(0);
   });
 
-  it("refreshes the summary, totals, and history after the full count is removed", async () => {
+  it("refreshes the summary, totals, and scan metrics after the full count is removed", async () => {
     const requests = mockCountCorrectionApi(2, (_request, update) => {
       update(0);
       return new Response(null, { status: 204 });
@@ -219,9 +303,11 @@ describe("SessionReview", () => {
     expect(screen.getByText("Scan attempts").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Matched scans").parentElement).toHaveTextContent("0");
     expect(itemPanel.getByText("Total price: €0.00")).toBeInTheDocument();
-    const recent = within(screen.getByRole("region", { name: "Recent scans" }));
-    expect(recent.getAllByRole("listitem")).toHaveLength(1);
-    expect(recent.getByText("Not found")).toBeInTheDocument();
+    const metrics = within(screen.getByRole("region", { name: "Metrics" }));
+    expect(metrics.getByText("Scan span").nextElementSibling).toHaveTextContent("0s");
+    expect(metrics.getByText("Match rate").nextElementSibling).toHaveTextContent("0%");
+    expect(metrics.getByText("Scans per minute").nextElementSibling).toHaveTextContent("—");
+    expect(metrics.queryByRole("figure", { name: "Scan timeline" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: session.name })).toHaveFocus();
     expect(requests).toEqual([{ quantity: 2, requestId: expect.any(String) }]);
   });
