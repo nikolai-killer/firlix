@@ -395,10 +395,11 @@ tbody tr:hover { background: #fafbfe; }
 .number-text { font-variant-numeric: tabular-nums; }
 .currency { color: var(--color-text-secondary); }
 .item-summary .panel-heading, .recent-scans .panel-heading { margin-bottom: 13px; }
+.item-summary .panel-heading { flex-wrap: wrap; }
 .item-summary .table-wrap { overflow-x: auto; }
 .item-summary table { min-width: 720px; }
 .item-summary__stats { display: flex; flex-wrap: wrap; gap: 6px; }
-.scan-layout .item-summary .panel-heading { align-items: center; flex-wrap: wrap; }
+.scan-layout .item-summary .panel-heading { align-items: center; }
 .scan-layout .item-summary table { min-width: 0; }
 .scan-layout .item-summary tbody th[scope="row"], .scan-layout .item-summary__supplier,
 .scan-layout__aside .scan-entry__main { overflow-wrap: anywhere; }
@@ -480,12 +481,12 @@ dialog.supplier-create-dialog { width: min(calc(100% - 32px), 560px); }
 .row-errors ul { margin: 0; padding-left: 16px; color: var(--color-danger-text); font-size: 12px; }
 
 .auth-page { display: grid; min-height: 100vh; place-items: center; padding: 32px 18px; }
+.auth-page--login { min-height: 100dvh; grid-template-rows: auto minmax(min-content, 1fr); }
 .auth-panel { width: min(100%, 440px); padding: clamp(24px, 4vw, 38px); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface); box-shadow: var(--shadow-panel); }
+.auth-page--login .auth-panel { padding-block: var(--space-6); }
 .auth-panel .brand-lockup { margin-bottom: 14px; }
-.auth-panel__company-logo { width: min(100%, 116px); margin-bottom: 24px; }
 .auth-panel h1 { margin-bottom: 9px; }
-.auth-panel__intro { margin-bottom: 25px; color: var(--color-text-secondary); }
-.auth-panel__footnote { margin: 23px 0 0; padding-top: 15px; border-top: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 12px; }
+.auth-panel__company-logo { display: block; width: min(100%, 116px); height: auto; margin-top: var(--space-4); }
 .auth-panel .form-alert { margin-bottom: 0; }
 .auth-panel .button { width: 100%; }
 

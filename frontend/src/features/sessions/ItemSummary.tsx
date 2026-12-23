@@ -30,10 +30,10 @@ export function ItemSummary({ items, view = "review", onCorrectCount }: ItemSumm
   const isScanView = view === "scan";
   const ordered = sortedItems(items, isScanView ? "recent" : "alphabetical");
   const itemCount = `${formatNumber(ordered.length)} ${ordered.length === 1 ? t("sessions.itemSummary.count.one") : t("sessions.itemSummary.count.other")}`;
-  const totalPrice = isScanView ? formatNumber(
+  const totalPrice = formatNumber(
     items.reduce((cents, item) => cents + Math.round(Number(item.summedPrice) * 100), 0) / 100,
     { style: "currency", currency: "EUR" },
-  ) : null;
+  );
 
   return (
     <section className="panel item-summary" aria-labelledby="item-summary-heading">
@@ -44,7 +44,7 @@ export function ItemSummary({ items, view = "review", onCorrectCount }: ItemSumm
         </div>
         <div className="item-summary__stats">
           <span className="panel-count">{itemCount}</span>
-          {totalPrice !== null && <span className="panel-count">{t("sessions.itemSummary.sessionTotal", { amount: totalPrice })}</span>}
+          <span className="panel-count">{t("sessions.itemSummary.sessionTotal", { amount: totalPrice })}</span>
         </div>
       </div>
       {ordered.length === 0 ? (

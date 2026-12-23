@@ -29,9 +29,10 @@ describe("ItemSummary", () => {
   });
 
   it("provides a clear empty state without inventing stock quantities", () => {
-    render(<LocaleProvider initialLocale="en"><ItemSummary items={[]} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="de"><ItemSummary items={[]} /></LocaleProvider>);
 
-    expect(screen.getByText(/no matched items yet/i)).toBeInTheDocument();
-    expect(screen.queryByText(/on hand/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Gesamtpreis: 0,00 €")).toBeInTheDocument();
+    expect(screen.getByText(/noch keine passenden artikel/i)).toBeInTheDocument();
+    expect(screen.queryByText(/lagerbestand/i)).not.toBeInTheDocument();
   });
 });

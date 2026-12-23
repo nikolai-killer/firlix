@@ -24,6 +24,9 @@ The removal of the most recent scan attempt from an inventory-count session. Eac
 ## Matched scan
 A scan attempt resolved to one catalog item. Matched scans contribute to that item's count and the session summary.
 
+## Session total price
+The sum of the prices recorded at scan time for all matched scans still in an inventory-count session. Each remaining matched scan contributes separately.
+
 ## Count correction
 The removal of a chosen number of matched scans for one catalog item from an inventory-count session. It does not change the catalog item or any other session.
 

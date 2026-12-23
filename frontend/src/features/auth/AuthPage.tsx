@@ -52,16 +52,14 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
   }
 
   return (
-    <main className="auth-page auth-page--status" id="main-content" tabIndex={-1}>
+    <main className="auth-page auth-page--status auth-page--login" id="main-content" tabIndex={-1}>
       <div className="auth-page__topbar">
         <LanguageSwitch className="auth-page__locale-switch" />
         <ThemeToggle />
       </div>
       <section className="auth-panel" aria-labelledby="signin-title">
         <BrandLockup />
-        <CompanyLogo className="auth-panel__company-logo" alt={t("brand.firlefanz.alt")} />
         <h1 id="signin-title">{t("auth.signIn.title")}</h1>
-        <p className="auth-panel__intro">{t("auth.signIn.intro")}</p>
         <form className="stack-form" onSubmit={signIn}>
           <FormField id="username" label={t("auth.signIn.username")}>
             <input
@@ -90,7 +88,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
             {submitting ? t("auth.signIn.submitting") : t("auth.signIn.submit")}
           </Button>
         </form>
-        <p className="auth-panel__footnote">{t("auth.signIn.footnote")}</p>
+        <CompanyLogo className="auth-panel__company-logo" alt={t("brand.firlefanz.alt")} />
       </section>
     </main>
   );

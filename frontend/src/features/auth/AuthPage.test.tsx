@@ -17,14 +17,23 @@ describe("AuthPage", () => {
     vi.stubGlobal("fetch", vi.fn());
   });
 
-  it("shows the Firlix logo and wordmark without an inventory descriptor", () => {
+  it("shows Firlix above the form and Firlefanz at the end of the sign-in panel", () => {
     render(<LocaleProvider initialLocale="en"><ThemeProvider><AuthPage onAuthenticated={vi.fn()} /></ThemeProvider></LocaleProvider>);
 
-    expect(screen.getByRole("img", { name: "Firlix" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Firlix" }).querySelector("img")).toHaveAttribute("src", "/Logo.png");
-    expect(screen.getByRole("img", { name: "Firlefanz company logo" })).toHaveAttribute("src", "/firlefanz.gif");
+    const panel = screen.getByRole("region", { name: /sign in/i });
+    const appLogo = screen.getByRole("img", { name: "Firlix" });
+    const companyLogo = screen.getByRole("img", { name: "Firlefanz company logo" });
+    const submit = screen.getByRole("button", { name: "Sign in" });
+
+    expect(panel).toContainElement(appLogo);
+    expect(appLogo.querySelector("img")).toHaveAttribute("src", "/Logo.png");
+    expect(appLogo.compareDocumentPosition(submit)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(panel).toContainElement(companyLogo);
+    expect(companyLogo).toHaveAttribute("src", "/firlefanz.gif");
+    expect(submit.compareDocumentPosition(companyLogo)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByText("Firlix")).toBeInTheDocument();
     expect(screen.queryByText("Inventory")).not.toBeInTheDocument();
+    expect(screen.queryByText(/use your operator account|only the configured store operator/i)).not.toBeInTheDocument();
   });
 
   it("shows a useful sign-in error and retains the username after rejection", async () => {

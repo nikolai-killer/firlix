@@ -137,7 +137,8 @@ describe("SessionReview", () => {
     const summary = screen.getByRole("table", { name: /matched items and scan-time price totals/i });
     expect(within(summary).getByRole("columnheader", { name: "Article no." })).toBeInTheDocument();
     expect(screen.getByText("Items are listed alphabetically. Prices use the values recorded at scan time.")).toBeInTheDocument();
-    expect(screen.queryByText(/total price:/i)).not.toBeInTheDocument();
+    const itemPanel = within(screen.getByRole("region", { name: "Items in this session" }));
+    expect(itemPanel.getByText("2 items").parentElement).toContainElement(itemPanel.getByText("Total price: €14.14"));
     const itemRows = within(summary).getAllByRole("row").slice(1);
     expect(itemRows).toHaveLength(2);
     expect(within(itemRows[0]).getByRole("rowheader")).toHaveTextContent("Small atlas");
@@ -202,7 +203,10 @@ describe("SessionReview", () => {
     });
     const user = userEvent.setup();
     renderReview();
-    await user.click(await screen.findByRole("button", { name: /remove scans for small atlas/iu }));
+    const removeScans = await screen.findByRole("button", { name: /remove scans for small atlas/iu });
+    const itemPanel = within(screen.getByRole("region", { name: "Items in this session" }));
+    expect(itemPanel.getByText("Total price: €10.00")).toBeInTheDocument();
+    await user.click(removeScans);
     const dialog = within(screen.getByRole("dialog", { name: "Remove scans" }));
     const input = dialog.getByRole("spinbutton");
     await user.clear(input);
@@ -214,6 +218,7 @@ describe("SessionReview", () => {
     expect(screen.queryByRole("rowheader", { name: "Small atlas" })).not.toBeInTheDocument();
     expect(screen.getByText("Scan attempts").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Matched scans").parentElement).toHaveTextContent("0");
+    expect(itemPanel.getByText("Total price: €0.00")).toBeInTheDocument();
     const recent = within(screen.getByRole("region", { name: "Recent scans" }));
     expect(recent.getAllByRole("listitem")).toHaveLength(1);
     expect(recent.getByText("Not found")).toBeInTheDocument();
