@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { version } from "../../package.json";
 import { LocaleProvider } from "../i18n/LocaleContext";
 import { ThemeProvider } from "../theme/ThemeContext";
 import { AppShell } from "./AppShell";
@@ -50,6 +51,24 @@ describe("AppShell", () => {
 
     await user.click(logoButton);
     expect(onNavigate).toHaveBeenCalledWith("sessions");
+  });
+
+  it("shows the package version next to the connection status in the sidebar", () => {
+    render(
+      <ThemeProvider>
+        <AppShell
+          currentView="sessions"
+          onNavigate={vi.fn()}
+          onSignOut={vi.fn()}
+          connectionStatus="connected"
+        >
+          <p>Workspace</p>
+        </AppShell>
+      </ThemeProvider>,
+    );
+
+    const sidebar = within(screen.getByRole("complementary"));
+    expect(sidebar.getByRole("status").parentElement).toContainElement(sidebar.getByText(`v${version}`));
   });
 
   it("localizes the connected status in English", () => {

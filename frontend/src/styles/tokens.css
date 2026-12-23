@@ -107,7 +107,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   flex-direction: column;
   min-height: 100vh;
   height: 100vh;
-  padding: 27px 16px 19px;
+  padding: 27px 16px var(--space-2);
   border-right: 1px solid var(--color-border);
   background: var(--color-surface);
 }
@@ -160,11 +160,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .app-rail__company-link:hover { background: var(--color-surface-muted); }
 .company-logo { display: block; max-width: 100%; height: auto; }
 .app-rail__company-link .company-logo { width: 100%; }
-.app-rail__footnote { display: flex; align-items: center; gap: 9px; padding: 0 9px; color: var(--color-text-muted); font-size: 12px; }
+.app-rail__footnote { display: flex; align-items: center; gap: 9px; padding-inline-start: 9px; color: var(--color-text-muted); font-size: 12px; }
 .app-rail__indicator { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; }
 .app-rail__indicator--checking { background: var(--color-text-muted); box-shadow: 0 0 0 3px var(--color-border); }
 .app-rail__indicator--connected { background: #5b9b70; box-shadow: 0 0 0 3px var(--color-success-bg); }
 .app-rail__indicator--disconnected { background: var(--color-danger-text); box-shadow: 0 0 0 3px var(--color-danger-bg); }
+.app-rail__version { margin-inline-start: auto; white-space: nowrap; }
 @media (max-height: 560px) and (min-width: 851px) {
   .app-rail__company-link { width: min(100%, 108px); }
   .app-rail__footer { gap: 7px; }

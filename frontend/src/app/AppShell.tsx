@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { version } from "../../package.json";
 import { Button } from "../components/Button";
 import { BrandLockup } from "../components/BrandLockup";
 import { CompanyLogo } from "../components/CompanyLogo";
@@ -72,6 +73,7 @@ export function AppShell({
           <div className="app-rail__footnote">
             <span className={`app-rail__indicator app-rail__indicator--${connectionStatus}`} aria-hidden="true" />
             <span role="status" aria-live="polite">{t(`shell.connection.${connectionStatus}`)}</span>
+            <span className="app-rail__version">v{version}</span>
           </div>
         </div>
       </aside>
