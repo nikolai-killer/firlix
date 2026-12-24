@@ -24,7 +24,7 @@ function sortedItems(items: ItemSummaryRecord[], order: "recent" | "alphabetical
   });
 }
 
-export function removableScanCount(item?: ItemSummaryRecord): number {
+export function countedScanUnits(item?: ItemSummaryRecord): number {
   return item ? Math.max(0, item.count - (item.importedCount ?? 0)) : 0;
 }
 
@@ -33,7 +33,7 @@ export function ItemSummary({ items, view = "review", onCorrectCount }: ItemSumm
   const isScanView = view === "scan";
   const ordered = sortedItems(items, isScanView ? "recent" : "alphabetical");
   const hasImportedCounts = items.some((item) => (item.importedCount ?? 0) > 0);
-  const showCorrectionActions = !!onCorrectCount && items.some((item) => removableScanCount(item) > 0);
+  const showCorrectionActions = !!onCorrectCount && items.some((item) => countedScanUnits(item) > 0);
   const itemCount = `${formatNumber(ordered.length)} ${ordered.length === 1 ? t("sessions.itemSummary.count.one") : t("sessions.itemSummary.count.other")}`;
   const totalPrice = formatNumber(
     items.reduce((cents, item) => cents + Math.round(Number(item.summedPrice) * 100), 0) / 100,
@@ -86,7 +86,7 @@ export function ItemSummary({ items, view = "review", onCorrectCount }: ItemSumm
                   </td>
                   {showCorrectionActions && onCorrectCount && (
                     <td className="item-summary__action-cell">
-                      {removableScanCount(item) > 0 && (
+                      {countedScanUnits(item) > 0 && (
                         <div className="table-actions">
                           <TableDeleteButton
                             label={t("sessions.correction.open", { name: item.description, articleNumber: item.articleNumber })}

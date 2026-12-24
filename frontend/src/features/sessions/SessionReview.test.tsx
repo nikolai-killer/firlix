@@ -195,6 +195,27 @@ describe("SessionReview", () => {
     expect(chart.queryByText("Scan timeline data")).not.toBeInTheDocument();
   });
 
+  it("shows net counted units per minute beside scan pace, excluding imported starting counts", async () => {
+    mockSessionReviewApi({
+      records: [
+        { id: "a1", status: "matched", ean: "000123", scannedAt: "2026-12-19T08:00:00Z" },
+        { id: "a2", status: "quantity_set", ean: "16", scannedAt: "2026-12-19T08:00:10Z" },
+        { id: "a3", status: "matched", ean: "000456", scannedAt: "2026-12-19T08:01:00Z" },
+        { id: "a4", status: "ambiguous", ean: "000999", scannedAt: "2026-12-19T08:04:00Z" },
+      ],
+      items: [
+        { ...item, id: "item-a", count: 116, importedCount: 100, summedPrice: "580.00" },
+        { ...item, id: "item-b", ean: "000456", count: 1, summedPrice: "5.00" },
+      ],
+    });
+    render(<LocaleProvider initialLocale="de"><SessionReview session={session} csrfToken="csrf" onContinue={vi.fn()} onDeleted={vi.fn()} /></LocaleProvider>);
+
+    const metrics = within(await screen.findByRole("region", { name: "Kennzahlen" }));
+    const articlePace = metrics.getByText("Artikel pro Minute");
+    expect(articlePace.nextElementSibling).toHaveTextContent(/^4,3$/);
+    expect(articlePace.parentElement?.previousElementSibling).toContainElement(metrics.getByText("Scans pro Minute"));
+  });
+
   it("does not treat imported starting counts as scan attempts", async () => {
     mockSessionReviewApi({
       details: { ...session, totalScans: 0, matchedScans: 0 },
@@ -205,23 +226,27 @@ describe("SessionReview", () => {
     const metrics = within(await screen.findByRole("region", { name: "Kennzahlen" }));
     expect(screen.getByText("Verschiedene Artikel").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Scanversuche").parentElement).toHaveTextContent("0");
-    for (const label of ["Scan-Zeitraum", "Scans pro Minute", "Längste Scanpause", "Trefferquote"]) {
+    for (const label of ["Scan-Zeitraum", "Scans pro Minute", "Artikel pro Minute", "Längste Scanpause", "Trefferquote"]) {
       expect(metrics.getByText(label).nextElementSibling).toHaveTextContent("—");
     }
     expect(metrics.queryByRole("figure")).not.toBeInTheDocument();
   });
 
   it("includes time between visits and keeps the overnight pace nonzero when rounded", async () => {
-    mockSessionReviewApi({ records: [
-      { id: "a1", status: "matched", ean: "123456", scannedAt: "2026-12-19T17:00:00Z" },
-      { id: "a2", status: "not_found", ean: "999999", scannedAt: "2026-12-20T09:00:00Z" },
-    ] });
+    mockSessionReviewApi({
+      records: [
+        { id: "a1", status: "matched", ean: item.ean, scannedAt: "2026-12-19T17:00:00Z" },
+        { id: "a2", status: "not_found", ean: "999999", scannedAt: "2026-12-20T09:00:00Z" },
+      ],
+      items: [{ ...item, id: "item-a", count: 1, summedPrice: "5.00" }],
+    });
     renderReview();
 
     const metrics = within(await screen.findByRole("region", { name: "Metrics" }));
     expect(metrics.getByText("Scan span").nextElementSibling).toHaveTextContent("16h");
     expect(metrics.getByText("Longest scan gap").nextElementSibling).toHaveTextContent("16h");
     expect(metrics.getByText("Scans per minute").nextElementSibling).toHaveTextContent("<0.1");
+    expect(metrics.getByText("Articles per minute").nextElementSibling).toHaveTextContent(/^<0\.1$/);
   });
 
   it("does not plot tied timestamps or divide by a zero scan span", async () => {
@@ -235,8 +260,23 @@ describe("SessionReview", () => {
     expect(metrics.getByText("Scan span").nextElementSibling).toHaveTextContent("0s");
     expect(metrics.getByText("Longest scan gap").nextElementSibling).toHaveTextContent("0s");
     expect(metrics.getByText("Scans per minute").nextElementSibling).toHaveTextContent("—");
+    expect(metrics.getByText("Articles per minute").nextElementSibling).toHaveTextContent("—");
     expect(metrics.getByText("Match rate").nextElementSibling).toHaveTextContent("50%");
     expect(metrics.queryByRole("figure")).not.toBeInTheDocument();
+  });
+
+  it("shows a zero article rate when time elapsed but no units were counted", async () => {
+    mockSessionReviewApi({
+      records: [
+        { id: "a1", status: "not_found", ean: "999999", scannedAt: "2026-12-19T08:00:00Z" },
+        { id: "a2", status: "ambiguous", ean: "000999", scannedAt: "2026-12-19T08:01:00Z" },
+      ],
+      items: [{ ...item, id: "item-a", count: 7, importedCount: 7, summedPrice: "35.00" }],
+    });
+    renderReview();
+
+    const metrics = within(await screen.findByRole("region", { name: "Metrics" }));
+    expect(metrics.getByText("Articles per minute").nextElementSibling).toHaveTextContent(/^0\.0$/);
   });
 
   it("distinguishes recorded scan times within the same millisecond", async () => {
@@ -290,6 +330,8 @@ describe("SessionReview", () => {
     const removeScans = await screen.findByRole("button", { name: /reduce count for small atlas/iu });
     const itemPanel = within(screen.getByRole("region", { name: "Items in this session" }));
     expect(itemPanel.getByText("Total price: €10.00")).toBeInTheDocument();
+    const metrics = within(screen.getByRole("region", { name: "Metrics" }));
+    expect(metrics.getByText("Articles per minute").nextElementSibling).toHaveTextContent(/^2\.0$/);
     await user.click(removeScans);
     const dialog = within(screen.getByRole("dialog", { name: "Reduce count" }));
     const input = dialog.getByRole("spinbutton");
@@ -303,10 +345,10 @@ describe("SessionReview", () => {
     expect(screen.getByText("Scan attempts").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Matched scans").parentElement).toHaveTextContent("0");
     expect(itemPanel.getByText("Total price: €0.00")).toBeInTheDocument();
-    const metrics = within(screen.getByRole("region", { name: "Metrics" }));
     expect(metrics.getByText("Scan span").nextElementSibling).toHaveTextContent("0s");
     expect(metrics.getByText("Match rate").nextElementSibling).toHaveTextContent("0%");
     expect(metrics.getByText("Scans per minute").nextElementSibling).toHaveTextContent("—");
+    expect(metrics.getByText("Articles per minute").nextElementSibling).toHaveTextContent("—");
     expect(metrics.queryByRole("figure", { name: "Scan timeline" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: session.name })).toHaveFocus();
     expect(requests).toEqual([{ quantity: 2, requestId: expect.any(String) }]);

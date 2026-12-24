@@ -5,7 +5,7 @@ import { Button } from "../../components/Button";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { CountCorrectionDialog } from "./CountCorrectionDialog";
-import { ItemSummary, removableScanCount } from "./ItemSummary";
+import { countedScanUnits, ItemSummary } from "./ItemSummary";
 import { SessionMetrics } from "./SessionMetrics";
 import { deleteSession, exportSession, readSession, readSessionItems, readSessionScans } from "./sessionApi";
 
@@ -178,13 +178,15 @@ export function SessionReview({ session, csrfToken, onContinue, onDeleted }: Ses
             setCorrectionStatus(null);
             setCorrectionItem(item);
           }} />
-          {!error && <SessionMetrics records={records} />}
+          {!error && (
+            <SessionMetrics records={records} countedUnits={items.reduce((total, item) => total + countedScanUnits(item), 0)} />
+          )}
         </>
       )}
       {correctionItem && (
         <CountCorrectionDialog
           item={correctionItem}
-          available={removableScanCount(items.find((item) => item.id === correctionItem.id))}
+          available={countedScanUnits(items.find((item) => item.id === correctionItem.id))}
           sessionId={session.id}
           csrfToken={csrfToken}
           onRefresh={async () => setReview(await loadReview(session.id))}

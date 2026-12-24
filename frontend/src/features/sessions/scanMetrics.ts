@@ -45,6 +45,10 @@ export function summarizeScans(records: readonly ScanRecord[]) {
   };
 }
 
+export function articlesPerMinute(countedUnits: number, spanUs: number | null): number | null {
+  return spanUs !== null && spanUs > 0 ? countedUnits / (spanUs / MINUTE_US) : null;
+}
+
 export function createScanDurationFormatter(locale: Locale) {
   const units = [
     ["day", 24 * 60 * MINUTE_US],

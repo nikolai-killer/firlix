@@ -57,6 +57,9 @@ The elapsed time from the first to the last scan attempt still in an inventory-c
 ## Scan pace
 The number of scan attempts after the first, per minute of scan span. The first attempt starts the clock.
 
+## Articles per minute
+The net units contributed by all remaining matched scans, including the first, per minute of scan span. It reflects quantity scans and count corrections, excludes imported starting counts, and is undefined without a positive scan span.
+
 ## Longest scan gap
 The longest elapsed time between consecutive scan attempts still in an inventory-count session.
 
