@@ -45,12 +45,12 @@ def test_scan_submission_is_idempotent_and_returns_snapshots_and_summary(
         company,
         article_number="0007",
         description="Leading zero product",
-        ean="0000000042",
+        ean="0000006042",
         netto_price=Decimal("10.00"),
     )
     db_session.commit()
     request_id = uuid.uuid4()
-    payload = {"requestId": str(request_id), "ean": " 0000000042\t "}
+    payload = {"requestId": str(request_id), "ean": " 0000006042\t "}
 
     first = private_api.post(
         f"/api/v1/sessions/{inventory_session.id}/scans",
@@ -59,12 +59,12 @@ def test_scan_submission_is_idempotent_and_returns_snapshots_and_summary(
     )
     retry = private_api.post(
         f"/api/v1/sessions/{inventory_session.id}/scans",
-        json={"requestId": str(request_id), "ean": "0000000042"},
+        json={"requestId": str(request_id), "ean": "0000006042"},
         headers=_mutation_headers(browser_headers),
     )
     conflict = private_api.post(
         f"/api/v1/sessions/{inventory_session.id}/scans",
-        json={"requestId": str(request_id), "ean": "0000000043"},
+        json={"requestId": str(request_id), "ean": "0000006043"},
         headers=_mutation_headers(browser_headers),
     )
 
@@ -72,11 +72,11 @@ def test_scan_submission_is_idempotent_and_returns_snapshots_and_summary(
     body = first.json()
     assert body["record"]["requestId"] == str(request_id)
     assert body["record"]["sessionId"] == str(inventory_session.id)
-    assert body["record"]["ean"] == "0000000042"
+    assert body["record"]["ean"] == "0000006042"
     assert body["record"]["status"] == "matched"
     assert body["record"]["companyName"] == company.name
     assert body["record"]["articleNumber"] == "0007"
-    assert body["record"]["eanAtScan"] == "0000000042"
+    assert body["record"]["eanAtScan"] == "0000006042"
     assert body["record"]["nettoPrice"] == "10.00"
     assert body["record"]["discountPercent"] == "10.00"
     assert body["record"]["unitPrice"] == "9.00"
@@ -98,7 +98,7 @@ def test_scan_undo_rejects_stale_targets_and_keeps_latest_ordering(
 ):
     inventory_session = make_inventory_session(db_session)
     company = make_company(db_session)
-    item = make_catalog_item(db_session, company, ean="00042")
+    item = make_catalog_item(db_session, company, ean="06042")
     db_session.commit()
 
     first_scan = private_api.post(
@@ -108,7 +108,7 @@ def test_scan_undo_rejects_stale_targets_and_keeps_latest_ordering(
     ).json()["record"]
     second_scan = private_api.post(
         f"/api/v1/sessions/{inventory_session.id}/scans",
-        json={"requestId": str(uuid.uuid4()), "ean": "00123"},
+        json={"requestId": str(uuid.uuid4()), "ean": "06123"},
         headers=_mutation_headers(browser_headers),
     ).json()["record"]
 
@@ -138,7 +138,7 @@ def test_scan_undo_handles_repeated_undos_and_session_scope(private_api, db_sess
     first_session = make_inventory_session(db_session, name="First")
     second_session = make_inventory_session(db_session, name="Second")
     company = make_company(db_session)
-    item = make_catalog_item(db_session, company, ean="00042")
+    item = make_catalog_item(db_session, company, ean="06042")
     db_session.commit()
 
     not_found = make_scan(db_session, first_session, status="not_found")
@@ -199,15 +199,15 @@ def test_scan_history_and_items_are_session_scoped_for_unmatched_and_matched(
     first_session = make_inventory_session(db_session, name="First")
     second_session = make_inventory_session(db_session, name="Second")
     first_company = make_company(db_session, name="Tie one", priority=Decimal("1"))
-    make_catalog_item(db_session, first_company, ean="00042")
+    make_catalog_item(db_session, first_company, ean="06042")
     second_company = make_company(db_session, name="Second session supplier", priority=Decimal("2"))
-    make_catalog_item(db_session, second_company, description="Second session item", ean="00099")
+    make_catalog_item(db_session, second_company, description="Second session item", ean="06099")
     db_session.commit()
 
     for target_session, request_ean in (
-        (first_session, "00042"),
-        (first_session, "00123"),
-        (second_session, "00099"),
+        (first_session, "06042"),
+        (first_session, "06123"),
+        (second_session, "06099"),
     ):
         response = private_api.post(
             f"/api/v1/sessions/{target_session.id}/scans",
@@ -263,7 +263,7 @@ def test_database_error_returns_safe_503_without_persisting_or_queueing(
 ):
     inventory_session = make_inventory_session(db_session)
     company = make_company(db_session)
-    make_catalog_item(db_session, company, ean="00042")
+    make_catalog_item(db_session, company, ean="06042")
     db_session.commit()
 
     def fail_scan_insert(connection, cursor, statement, parameters, context, executemany):
@@ -274,7 +274,7 @@ def test_database_error_returns_safe_503_without_persisting_or_queueing(
     try:
         response = private_api.post(
             f"/api/v1/sessions/{inventory_session.id}/scans",
-            json={"requestId": str(uuid.uuid4()), "ean": "00042"},
+            json={"requestId": str(uuid.uuid4()), "ean": "06042"},
             headers=_mutation_headers(browser_headers),
         )
     finally:

@@ -87,7 +87,7 @@ describe("AuthenticatedApp", () => {
 
     expect(await screen.findByRole("heading", { name: "Restored count", level: 1 })).toBeInTheDocument();
     expect(await screen.findByText("Imported toy")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /remove scans for imported toy/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /reduce count for imported toy/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download CSV" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(requests).toHaveLength(1);
@@ -645,6 +645,27 @@ describe("AuthenticatedApp", () => {
     await user.click(screen.getByRole("button", { name: "Zusammenfassung" }));
     expect((await screen.findByText("Scanversuche")).parentElement).toHaveTextContent("Scanversuche0");
     expect(screen.getByText("Treffer").parentElement).toHaveTextContent("Treffer0");
+  });
+
+  it("shows only the item name and added quantity when confirming an undo of a quantity scan", async () => {
+    const quantity: ScanRecord = {
+      id: "quantity", status: "quantity_added", ean: "500", scannedAt: "2026-12-19T08:02:00Z",
+      description: "Atlas", quantity: 50, quantityAfterScan: 55, quantityContribution: 50, quantityTargetId: atlasScan.id,
+    };
+    const deletions = mockScanUndo([quantity, atlasScan]);
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="de"><ThemeProvider><AuthenticatedApp /></ThemeProvider></LocaleProvider>);
+    await user.click(await screen.findByRole("button", { name: "Spring shelves fortsetzen" }));
+
+    const undo = screen.getByRole("button", { name: "Rückgängig" });
+    await waitFor(() => expect(undo).toBeEnabled());
+    await user.click(undo);
+    const dialog = screen.getByRole("dialog", { name: "Scan rückgängig machen?" });
+    expect(dialog).toHaveAccessibleDescription("Atlas · +50");
+
+    await user.click(within(dialog).getByRole("button", { name: "Rückgängig" }));
+    await waitFor(() => expect(dialog).not.toBeVisible());
+    expect(deletions).toEqual([{ id: quantity.id, csrfToken: "csrf" }]);
   });
 
   it("closes a stale confirmation and shows the actual latest scan on reopening", async () => {

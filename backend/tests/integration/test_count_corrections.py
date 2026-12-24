@@ -33,7 +33,7 @@ def test_correction_removes_newest_matches_once_and_updates_history_totals_and_e
     other_session = make_inventory_session(db_session, name="Other count")
     supplier = make_company(db_session)
     item = make_catalog_item(db_session, supplier, description="Atlas")
-    other_item = make_catalog_item(db_session, supplier, article_number="B-1", ean="002", description="Book")
+    other_item = make_catalog_item(db_session, supplier, article_number="B-1", ean="6002", description="Book")
     ambiguous = make_scan(db_session, session, ean=item.ean, status="ambiguous")
     db_session.commit()
     path = f"/api/v1/sessions/{session.id}"
@@ -60,7 +60,7 @@ def test_correction_removes_newest_matches_once_and_updates_history_totals_and_e
     db_session.commit()
     second = scan(path, item.ean)
     other = scan(path, other_item.ean)
-    unmatched = scan(path, "003")
+    unmatched = scan(path, "6003")
     item.netto_price = Decimal("15.00")
     db_session.commit()
     newest = scan(path, item.ean)
@@ -122,5 +122,5 @@ def test_correction_requires_authentication_csrf_and_a_positive_integer(client, 
     german = client.post(url, json=payload, headers=headers)
     english = client.post(url, json=payload, headers={**headers, "Accept-Language": "en"})
     assert german.status_code == english.status_code == 409
-    assert german.json()["message"] == "Für diesen Artikel sind nicht mehr genügend Scans vorhanden. Es wurden keine Scans entfernt."
-    assert english.json()["message"] == "There are no longer enough scans for this item. No scans were removed."
+    assert german.json()["message"] == "Für diesen Artikel können nicht mehr genügend Stück entfernt werden. Es wurde keine Menge entfernt."
+    assert english.json()["message"] == "There are no longer enough removable units for this item. No units were removed."

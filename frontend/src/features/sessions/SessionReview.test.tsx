@@ -256,11 +256,11 @@ describe("SessionReview", () => {
     const user = userEvent.setup();
     renderReview();
 
-    const trigger = await screen.findByRole("button", { name: /remove scans for small atlas/iu });
+    const trigger = await screen.findByRole("button", { name: /reduce count for small atlas/iu });
     const row = screen.getByRole("row", { name: /small atlas/iu });
     expect(within(row).getAllByRole("cell").at(-1)).toContainElement(trigger);
     await user.click(trigger);
-    const dialog = within(screen.getByRole("dialog", { name: "Remove scans" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Reduce count" }));
     const input = dialog.getByRole("spinbutton", { name: "Quantity to remove" });
     expect(input).toHaveValue(1);
     expect(input).toHaveAttribute("min", "1");
@@ -271,7 +271,7 @@ describe("SessionReview", () => {
     for (const invalid of ["0", "1.5", "4"]) {
       await user.clear(input);
       await user.type(input, invalid);
-      await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+      await user.click(dialog.getByRole("button", { name: "Reduce count" }));
       expect(dialog.getByRole("alert")).toHaveTextContent("Enter a whole number between 1 and 3.");
     }
     await user.click(dialog.getByRole("button", { name: "Cancel" }));
@@ -287,17 +287,17 @@ describe("SessionReview", () => {
     });
     const user = userEvent.setup();
     renderReview();
-    const removeScans = await screen.findByRole("button", { name: /remove scans for small atlas/iu });
+    const removeScans = await screen.findByRole("button", { name: /reduce count for small atlas/iu });
     const itemPanel = within(screen.getByRole("region", { name: "Items in this session" }));
     expect(itemPanel.getByText("Total price: €10.00")).toBeInTheDocument();
     await user.click(removeScans);
-    const dialog = within(screen.getByRole("dialog", { name: "Remove scans" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Reduce count" }));
     const input = dialog.getByRole("spinbutton");
     await user.clear(input);
     await user.type(input, "2");
-    await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+    await user.click(dialog.getByRole("button", { name: "Reduce count" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Scans for Small atlas removed.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Count for Small atlas reduced.");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("rowheader", { name: "Small atlas" })).not.toBeInTheDocument();
     expect(screen.getByText("Scan attempts").parentElement).toHaveTextContent("1");
@@ -325,20 +325,20 @@ describe("SessionReview", () => {
     });
     const user = userEvent.setup();
     renderReview();
-    await user.click(await screen.findByRole("button", { name: /remove scans for small atlas/iu }));
-    const dialog = within(screen.getByRole("dialog", { name: "Remove scans" }));
+    await user.click(await screen.findByRole("button", { name: /reduce count for small atlas/iu }));
+    const dialog = within(screen.getByRole("dialog", { name: "Reduce count" }));
     const input = dialog.getByRole("spinbutton");
     await user.clear(input);
     await user.type(input, "3");
-    await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+    await user.click(dialog.getByRole("button", { name: "Reduce count" }));
 
-    expect(await dialog.findByRole("alert")).toHaveTextContent("No scans were removed. Choose a new quantity.");
+    expect(await dialog.findByRole("alert")).toHaveTextContent("No units were removed. Choose a new quantity.");
     expect(input).toHaveAttribute("max", "1");
     expect(input).toHaveValue(3);
     expect(requests).toHaveLength(1);
     await user.clear(input);
     await user.type(input, "1");
-    await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+    await user.click(dialog.getByRole("button", { name: "Reduce count" }));
     await screen.findByRole("status");
     expect(requests.map(({ quantity }) => quantity)).toEqual([3, 1]);
     expect(requests[0].requestId).not.toEqual(requests[1].requestId);
@@ -356,9 +356,9 @@ describe("SessionReview", () => {
     });
     const user = userEvent.setup();
     renderReview();
-    await user.click(await screen.findByRole("button", { name: /remove scans for small atlas/iu }));
-    const dialog = within(screen.getByRole("dialog", { name: "Remove scans" }));
-    await user.click(dialog.getByRole("button", { name: "Remove scans" }));
+    await user.click(await screen.findByRole("button", { name: /reduce count for small atlas/iu }));
+    const dialog = within(screen.getByRole("dialog", { name: "Reduce count" }));
+    await user.click(dialog.getByRole("button", { name: "Reduce count" }));
     expect(await dialog.findByRole("alert")).toBeInTheDocument();
     expect(dialog.getByRole("spinbutton")).toBeDisabled();
     await user.click(dialog.getByRole("button", { name: "Try again" }));

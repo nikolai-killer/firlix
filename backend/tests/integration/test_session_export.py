@@ -64,7 +64,7 @@ def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
         company,
         article_number="\t0002",
         description="Apple",
-        ean="00043",
+        ean="06043",
         netto_price=Decimal("4.00"),
     )
     make_catalog_item(
@@ -81,11 +81,11 @@ def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
     variable_item.netto_price = Decimal("2.10")
     db_session.commit()
     _scan(private_api, browser_headers, inventory_session.id, "@00042")
-    _scan(private_api, browser_headers, inventory_session.id, "00043")
+    _scan(private_api, browser_headers, inventory_session.id, "06043")
     _scan(private_api, browser_headers, inventory_session.id, "-00044")
-    unmatched = _scan(private_api, browser_headers, inventory_session.id, "00045")
+    unmatched = _scan(private_api, browser_headers, inventory_session.id, "06045")
     assert unmatched["record"]["status"] == "not_found"
-    _scan(private_api, browser_headers, other_session.id, "00043")
+    _scan(private_api, browser_headers, other_session.id, "06043")
 
     summary_response = private_api.get(
         f"/api/v1/sessions/{inventory_session.id}/items", headers=browser_headers
@@ -121,7 +121,7 @@ def test_export_matches_alphabetical_item_summary_and_escapes_formula_cells(
         'Zebra; "large"\ncontinued',
     ]
     assert rows[1][0] == "'=Möbel & Zubehör"
-    assert rows[1][1] == "00043"
+    assert rows[1][1] == "06043"
     assert rows[1][2] == "'\t0002"
     assert rows[1][4:] == ["4.00", "1", "4.00"]
     assert rows[2][1] == "'-00044"
@@ -209,7 +209,7 @@ def test_undo_updates_session_counts_and_export(private_api, db_session, browser
         company,
         article_number="ART-UNDO",
         description="Undo item",
-        ean="00042",
+        ean="06042",
         netto_price=Decimal("10.00"),
     )
     db_session.commit()
@@ -217,7 +217,7 @@ def test_undo_updates_session_counts_and_export(private_api, db_session, browser
     first = _scan(private_api, browser_headers, inventory_session.id, item.ean)
     private_api.post(
         f"/api/v1/sessions/{inventory_session.id}/scans",
-        json={"requestId": str(uuid.uuid4()), "ean": "00123"},
+        json={"requestId": str(uuid.uuid4()), "ean": "06123"},
         headers=_mutation_headers(browser_headers),
     )
     second = _scan(private_api, browser_headers, inventory_session.id, item.ean)

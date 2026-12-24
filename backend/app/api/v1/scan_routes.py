@@ -10,13 +10,14 @@ from app.core.auth import require_authenticated_operator, require_csrf
 from app.db.engine import get_db
 from app.models import ScanRecord
 from app.schemas.scans import ItemSummaryResponse, ScanRecordResponse, ScanSubmissionRequest, ScanSubmissionResponse
-from app.services.scanning import get_scan_records, process_scan, undo_scan
+from app.services.scanning import decode_quantity_barcode, get_scan_records, process_scan, undo_scan
 from app.services.session_summaries import format_money
 
 router = APIRouter(dependencies=[Depends(require_authenticated_operator)])
 
 
 def _record_response(record: ScanRecord) -> ScanRecordResponse:
+    item_scan = record.quantity_target or record
     return ScanRecordResponse(
         id=record.id,
         request_id=record.client_request_id,
@@ -24,13 +25,17 @@ def _record_response(record: ScanRecord) -> ScanRecordResponse:
         ean=record.scanned_ean,
         status=record.status,
         scanned_at=record.scanned_at,
-        company_name=record.company_name_at_scan,
-        article_number=record.article_number_at_scan,
-        description=record.description_at_scan,
-        ean_at_scan=record.ean_at_scan,
-        netto_price=_optional_money(record.netto_price_at_scan),
-        discount_percent=_optional_money(record.discount_percent_at_scan),
-        unit_price=_optional_money(record.unit_price_at_scan),
+        quantity=decode_quantity_barcode(record.scanned_ean) if record.status.startswith("quantity_") else None,
+        quantity_after_scan=record.quantity_after_scan,
+        quantity_target_id=record.quantity_target_id,
+        quantity_contribution=record.units if record.quantity_target_id is not None else None,
+        company_name=item_scan.company_name_at_scan,
+        article_number=item_scan.article_number_at_scan,
+        description=item_scan.description_at_scan,
+        ean_at_scan=item_scan.ean_at_scan,
+        netto_price=_optional_money(item_scan.netto_price_at_scan),
+        discount_percent=_optional_money(item_scan.discount_percent_at_scan),
+        unit_price=_optional_money(item_scan.unit_price_at_scan),
     )
 
 
@@ -54,6 +59,8 @@ def submit_scan(
         session_id=session_id,
         request_id=request.request_id,
         ean=request.ean,
+        scanner_id=request.scanner_id,
+        target_scan_id=request.target_scan_id,
     )
     if result is None:
         return Response(status_code=204)

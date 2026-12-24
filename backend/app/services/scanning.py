@@ -1,4 +1,4 @@
-"""Atomic scan resolution, scan undo, and count corrections."""
+"""Atomic item lookups, quantity scans, scan undo, and count corrections."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -7,7 +7,7 @@ import uuid
 
 from sqlalchemy import Select, select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import AppError
 from app.core.localization import translate
@@ -15,6 +15,8 @@ from app.models import CatalogItem, Company, CountCorrectionRequest, InventorySe
 from app.services.session_summaries import ItemSummary, get_item_summaries
 
 _CENT = Decimal("0.01")
+QUANTITY_BARCODE_LIMIT = 5000
+_ITEM_LOOKUP_STATUSES = ("matched", "not_found", "ambiguous")
 
 
 @dataclass(frozen=True)
@@ -23,18 +25,23 @@ class ScanResult:
     item_summary: ItemSummary | None
 
 
+def decode_quantity_barcode(ean: str) -> int | None:
+    if not ean.isascii() or not ean.isdecimal():
+        return None
+    value = int(ean)
+    return value // 10 if value <= QUANTITY_BARCODE_LIMIT else None
+
+
 def process_scan(
     db: Session,
     *,
     session_id: uuid.UUID,
     request_id: uuid.UUID,
     ean: str,
+    scanner_id: uuid.UUID | None = None,
+    target_scan_id: uuid.UUID | None = None,
 ) -> ScanResult | None:
-    """Resolve and persist one non-empty scanner attempt in a single transaction.
-
-    Blank input and retries of corrected scans return ``None`` without creating
-    an attempt. Database errors are converted to a safe 503 only after rollback.
-    """
+    """Record one non-empty attempt, unless the request has already been processed."""
 
     normalized_ean = ean.strip()
     if not normalized_ean:
@@ -50,57 +57,24 @@ def process_scan(
             if existing is not None:
                 return _reuse_existing(db, existing, session_id, normalized_ean)
 
-            matches = db.execute(
-                select(CatalogItem, Company)
-                .join(Company, CatalogItem.company_id == Company.id)
-                .where(
-                    CatalogItem.ean == normalized_ean,
-                )
-            ).all()
-
-            matched_item: CatalogItem | None = None
-            matched_company: Company | None = None
-            status = "not_found"
-            if matches:
-                best_priority = min(company.priority for _, company in matches)
-                best_matches = [
-                    (item, company)
-                    for item, company in matches
-                    if company.priority == best_priority
-                ]
-                if len(best_matches) == 1:
-                    matched_item, matched_company = best_matches[0]
-                    status = "matched"
-                else:
-                    status = "ambiguous"
-
             scanned_at = datetime.now(UTC)
-            inventory_session.updated_at = scanned_at
             scan = ScanRecord(
                 session_id=session_id,
                 client_request_id=request_id,
+                scanner_id=scanner_id,
                 scanned_ean=normalized_ean,
                 scanned_at=scanned_at,
-                status=status,
             )
-            if matched_item is not None and matched_company is not None:
-                multiplier = Decimal("1") - matched_company.discount_percent / Decimal("100")
-                unit_price = (matched_item.netto_price * multiplier).quantize(
-                    _CENT, rounding=ROUND_HALF_UP
-                )
-                scan.catalog_item_id = matched_item.id
-                scan.company_name_at_scan = matched_company.name
-                scan.article_number_at_scan = matched_item.article_number
-                scan.description_at_scan = matched_item.description
-                scan.ean_at_scan = matched_item.ean
-                scan.netto_price_at_scan = matched_item.netto_price
-                scan.discount_percent_at_scan = matched_company.discount_percent
-                scan.unit_price_at_scan = unit_price
+            quantity = decode_quantity_barcode(normalized_ean)
+            if quantity is None:
+                _lookup_item(db, scan)
+            else:
+                _apply_quantity(db, scan, quantity, target_scan_id)
 
+            inventory_session.updated_at = scanned_at
             db.add(scan)
             db.flush()
-            item_summary = _summary_for(db, session_id, scan)
-            result = ScanResult(scan, item_summary)
+            result = ScanResult(scan, _summary_for(db, session_id, scan))
         return result
     except AppError:
         raise
@@ -121,6 +95,65 @@ def process_scan(
         ) from error
 
 
+def _lookup_item(db: Session, scan: ScanRecord) -> None:
+    matches = db.execute(
+        select(CatalogItem, Company)
+        .join(Company, CatalogItem.company_id == Company.id)
+        .where(CatalogItem.ean == scan.scanned_ean)
+    ).all()
+    if not matches:
+        scan.status = "not_found"
+        return
+
+    best_priority = min(company.priority for _, company in matches)
+    best_matches = [(item, company) for item, company in matches if company.priority == best_priority]
+    if len(best_matches) != 1:
+        scan.status = "ambiguous"
+        return
+
+    item, company = best_matches[0]
+    multiplier = Decimal("1") - company.discount_percent / Decimal("100")
+    scan.status = "matched"
+    scan.units = 1
+    scan.catalog_item_id = item.id
+    scan.company_name_at_scan = company.name
+    scan.article_number_at_scan = item.article_number
+    scan.description_at_scan = item.description
+    scan.ean_at_scan = item.ean
+    scan.netto_price_at_scan = item.netto_price
+    scan.discount_percent_at_scan = company.discount_percent
+    scan.unit_price_at_scan = (item.netto_price * multiplier).quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def _apply_quantity(db: Session, scan: ScanRecord, quantity: int, target_scan_id: uuid.UUID | None) -> None:
+    if quantity == 0:
+        scan.status = "quantity_zero"
+        return
+
+    scan.status = "quantity_no_item"
+    if scan.scanner_id is None or target_scan_id is None:
+        return
+
+    # Require both the explicit target and the latest item lookup in this view.
+    # A target deleted elsewhere must not silently fall back to an older item.
+    target = db.scalar(
+        _ordered_scans(scan.session_id)
+        .where(ScanRecord.scanner_id == scan.scanner_id, ScanRecord.status.in_(_ITEM_LOOKUP_STATUSES))
+        .options(selectinload(ScanRecord.quantity_scans))
+        .limit(1)
+        .with_for_update()
+    )
+    if target is None or target.id != target_scan_id or target.status != "matched":
+        return
+
+    first = not target.quantity_scans
+    scan.status = "quantity_set" if first else "quantity_added"
+    scan.quantity_target_id = target.id
+    scan.units = quantity - 1 if first else quantity
+    scan.quantity_after_scan = target.counted_units + scan.units
+    db.expire(target, ["quantity_scans"])
+
+
 def undo_scan(
     db: Session,
     *,
@@ -139,7 +172,9 @@ def undo_scan(
             if latest is None or latest.id != scan_id:
                 raise AppError(409, "scan_undo_stale", translate("scanning.scan_undo_stale"))
 
-            db.delete(latest)
+            if latest.quantity_target is not None:
+                db.expire(latest.quantity_target, ["quantity_scans"])
+            _remove_scan(db, latest)
             inventory_session.updated_at = datetime.now(UTC)
     except SQLAlchemyError as error:
         db.rollback()
@@ -158,7 +193,7 @@ def correct_item_count(
     request_id: uuid.UUID,
     quantity: int,
 ) -> None:
-    """Remove exactly the requested number of newest matches for one item, once."""
+    """Remove exactly the requested number of scanned units for one item, once."""
 
     try:
         with db.begin():
@@ -179,10 +214,29 @@ def correct_item_count(
             scans = db.scalars(
                 _ordered_scans(session_id)
                 .where(ScanRecord.catalog_item_id == catalog_item_id, ScanRecord.status == "matched")
+                .options(selectinload(ScanRecord.quantity_scans))
                 .limit(quantity)
                 .with_for_update()
             ).all()
-            if len(scans) < quantity:
+            remaining = quantity
+            for scan in scans:
+                units = scan.counted_units
+                if remaining >= units:
+                    remaining -= units
+                    for child in scan.quantity_scans:
+                        _remember_removed_scan(db, child)
+                    _remove_scan(db, scan)  # The foreign key also deletes its quantity scans.
+                else:
+                    # Keep the attempt and its original feedback; only consume units.
+                    for child in scan.quantity_scans:
+                        removed = min(remaining, child.units)
+                        child.units -= removed
+                        remaining -= removed
+                        if not remaining:
+                            break
+                if not remaining:
+                    break
+            if remaining:
                 raise AppError(409, "count_correction_stale", translate("scanning.count_correction_stale"))
 
             db.add(CountCorrectionRequest(
@@ -191,17 +245,25 @@ def correct_item_count(
                 catalog_item_id=catalog_item_id,
                 quantity=quantity,
             ))
-            for scan in scans:
-                db.add(RemovedScanRequest(
-                    request_id=scan.client_request_id, session_id=session_id, scanned_ean=scan.scanned_ean,
-                ))
-                db.delete(scan)
             inventory_session.updated_at = datetime.now(UTC)
     except SQLAlchemyError as error:
         db.rollback()
         raise AppError(
-            503, "service_unavailable", translate("scanning.count_correction_unavailable"),
+            503,
+            "service_unavailable",
+            translate("scanning.count_correction_unavailable"),
         ) from error
+
+
+def _remember_removed_scan(db: Session, scan: ScanRecord) -> None:
+    db.add(RemovedScanRequest(
+        request_id=scan.client_request_id, session_id=scan.session_id, scanned_ean=scan.scanned_ean,
+    ))
+
+
+def _remove_scan(db: Session, scan: ScanRecord) -> None:
+    _remember_removed_scan(db, scan)
+    db.delete(scan)
 
 
 def get_scan_records(db: Session, session_id: uuid.UUID) -> list[ScanRecord]:
@@ -209,7 +271,7 @@ def get_scan_records(db: Session, session_id: uuid.UUID) -> list[ScanRecord]:
 
     if db.get(InventorySession, session_id) is None:
         raise AppError(404, "not_found", translate("scanning.session_not_found"))
-    return list(db.scalars(_ordered_scans(session_id)).all())
+    return list(db.scalars(_ordered_scans(session_id).options(selectinload(ScanRecord.quantity_target))).all())
 
 
 def _locked_inventory_session(db: Session, session_id: uuid.UUID) -> InventorySession | None:
@@ -243,20 +305,21 @@ def _reuse_existing(
             translate("scanning.request_id_conflict"),
         )
     if isinstance(existing, RemovedScanRequest):
-        return None  # A corrected scan must not be restored by a retry.
+        return None
     return ScanResult(existing, _summary_for(db, session_id, existing))
 
 
 def _summary_for(
     db: Session, session_id: uuid.UUID, scan: ScanRecord
 ) -> ItemSummary | None:
-    if scan.status != "matched" or scan.catalog_item_id is None:
+    item_scan = scan.quantity_target if scan.quantity_target_id is not None else scan
+    if item_scan is None or item_scan.catalog_item_id is None:
         return None
     return next(
         (
             summary
             for summary in get_item_summaries(db, session_id)
-            if summary.catalog_item_id == scan.catalog_item_id
+            if summary.catalog_item_id == item_scan.catalog_item_id
         ),
         None,
     )

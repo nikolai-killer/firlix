@@ -97,6 +97,39 @@ describe("Scanner", () => {
     expect(onUnsuccessfulScan).not.toHaveBeenCalled();
   });
 
+  it("uses the latest local item for a queued quantity and restores the prior target on undo", async () => {
+    const onRecord = vi.fn();
+    const onUnsuccessfulScan = vi.fn();
+    const mount = (lastUndoneScanId?: string) => (
+      <LocaleProvider initialLocale="de">
+        <Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord}
+          onUnsuccessfulScan={onUnsuccessfulScan} lastUndoneScanId={lastUndoneScanId} />
+      </LocaleProvider>
+    );
+    const first = matched("6001", "first");
+    const second = matched("6002", "second");
+    const applied = { ...first, record: { ...first.record, id: "quantity", ean: "105", status: "quantity_set",
+      description: "Kleiner Atlas", quantity: 10, quantityAfterScan: 10 } };
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(first)).mockResolvedValueOnce(jsonResponse(second))
+      .mockResolvedValueOnce(jsonResponse(applied));
+    const { rerender } = render(mount());
+    const input = screen.getByRole("textbox");
+    enterCode(input, "6001");
+    enterCode(input, "6002");
+    await waitFor(() => expect(onRecord).toHaveBeenCalledTimes(2));
+
+    rerender(mount(second.record.id));
+    enterCode(input, "105");
+
+    expect(await screen.findByText("Scan gespeichert. Artikelsumme aktualisiert.")).toBeInTheDocument();
+    expect(screen.queryByText(/Für diesen Scan/)).not.toBeInTheDocument();
+    const requests = vi.mocked(fetch).mock.calls.map(([, options]) => JSON.parse(String(options?.body)));
+    expect(requests[0]).not.toHaveProperty("targetScanId");
+    expect(requests[2]).toMatchObject({ scannerId: requests[0].scannerId, targetScanId: first.record.id, ean: "105" });
+    expect(requests[0].scannerId).toBeTruthy();
+    expect(onUnsuccessfulScan).not.toHaveBeenCalled();
+  });
+
   it("preserves leading zeroes and serializes quick Enter submissions in order", async () => {
     let finishFirst!: (response: Response) => void;
     const firstRequest = new Promise<Response>((resolve) => { finishFirst = resolve; });

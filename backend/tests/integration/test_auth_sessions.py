@@ -360,7 +360,7 @@ def test_real_authenticated_requests_keep_service_transactions_clean(
 
     inventory_session = make_inventory_session(db_session)
     company = make_company(db_session, discount_percent=Decimal("10"))
-    item = make_catalog_item(db_session, company, ean="0000000042")
+    item = make_catalog_item(db_session, company, ean="0000006042")
     db_session.commit()
 
     logged_in = login(client, browser_headers)

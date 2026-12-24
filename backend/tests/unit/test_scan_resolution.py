@@ -25,7 +25,7 @@ def test_resolves_exact_trimmed_ean_with_leading_zeroes_and_rounds_half_up(db_se
         db_session,
         higher_priority,
         article_number="A-2",
-        ean="0000000000042",
+        ean="0000000006042",
         netto_price=Decimal("8.00"),
     )
     item = make_catalog_item(
@@ -33,7 +33,7 @@ def test_resolves_exact_trimmed_ean_with_leading_zeroes_and_rounds_half_up(db_se
         winner,
         article_number="0007",
         description="Leading zero item",
-        ean="0000000000042",
+        ean="0000000006042",
         netto_price=Decimal("0.01"),
     )
     db_session.commit()
@@ -42,16 +42,16 @@ def test_resolves_exact_trimmed_ean_with_leading_zeroes_and_rounds_half_up(db_se
         db_session,
         session_id=inventory_session.id,
         request_id=uuid.uuid4(),
-        ean=" 0000000000042 \t",
+        ean=" 0000000006042 \t",
     )
 
     assert result is not None
     assert result.record.status == "matched"
-    assert result.record.scanned_ean == "0000000000042"
+    assert result.record.scanned_ean == "0000000006042"
     assert result.record.catalog_item_id == item.id
     assert result.record.company_name_at_scan == "Preferred supplier"
     assert result.record.article_number_at_scan == "0007"
-    assert result.record.ean_at_scan == "0000000000042"
+    assert result.record.ean_at_scan == "0000000006042"
     assert result.record.netto_price_at_scan == Decimal("0.01")
     assert result.record.discount_percent_at_scan == Decimal("50.00")
     assert result.record.unit_price_at_scan == Decimal("0.01")
@@ -74,14 +74,14 @@ def test_lower_priority_company_wins_scan_matching_and_priorities_snapshot_to_re
         winner,
         article_number="0007",
         description="Leading zero item",
-        ean="0000000000042",
+        ean="0000000006042",
         netto_price=Decimal("0.01"),
     )
     make_catalog_item(
         db_session,
         higher_priority,
         article_number="A-2",
-        ean="0000000000042",
+        ean="0000000006042",
         netto_price=Decimal("8.00"),
     )
     db_session.commit()
@@ -90,16 +90,16 @@ def test_lower_priority_company_wins_scan_matching_and_priorities_snapshot_to_re
         db_session,
         session_id=inventory_session.id,
         request_id=uuid.uuid4(),
-        ean=" 0000000000042 \t",
+        ean=" 0000000006042 \t",
     )
 
     assert result is not None
     assert result.record.status == "matched"
-    assert result.record.scanned_ean == "0000000000042"
+    assert result.record.scanned_ean == "0000000006042"
     assert result.record.catalog_item_id == winner_item.id
     assert result.record.company_name_at_scan == "Preferred supplier"
     assert result.record.article_number_at_scan == "0007"
-    assert result.record.ean_at_scan == "0000000000042"
+    assert result.record.ean_at_scan == "0000000006042"
     assert result.record.netto_price_at_scan == Decimal("0.01")
     assert result.record.discount_percent_at_scan == Decimal("50.00")
     assert result.record.unit_price_at_scan == Decimal("0.01")
@@ -115,14 +115,14 @@ def test_lower_priority_company_wins_scan_matching_and_priorities_snapshot_to_re
         db_session,
         session_id=inventory_session.id,
         request_id=uuid.uuid4(),
-        ean="0000000000042",
+        ean="0000000006042",
     )
 
     assert second_result is not None
     assert second_result.record.catalog_item_id == higher_priority.items[0].id
     assert second_result.record.company_name_at_scan == "Later supplier"
     assert second_result.record.article_number_at_scan == "A-2"
-    assert second_result.record.ean_at_scan == "0000000000042"
+    assert second_result.record.ean_at_scan == "0000000006042"
     assert second_result.record.netto_price_at_scan == Decimal("8.00")
     assert second_result.record.discount_percent_at_scan == Decimal("0")
     assert second_result.record.unit_price_at_scan == Decimal("8.00")
@@ -135,19 +135,19 @@ def test_lower_priority_company_wins_scan_matching_and_priorities_snapshot_to_re
 def test_absent_ean_is_persisted_as_not_found_without_numeric_coercion(db_session) -> None:
     inventory_session = make_inventory_session(db_session)
     company = make_company(db_session)
-    make_catalog_item(db_session, company, ean="123")
+    make_catalog_item(db_session, company, ean="6123")
     db_session.commit()
 
     result = process_scan(
         db_session,
         session_id=inventory_session.id,
         request_id=uuid.uuid4(),
-        ean="00123",
+        ean="06123",
     )
 
     assert result is not None
     assert result.record.status == "not_found"
-    assert result.record.scanned_ean == "00123"
+    assert result.record.scanned_ean == "06123"
     assert result.record.catalog_item_id is None
     assert result.record.unit_price_at_scan is None
     assert result.item_summary is None
@@ -156,7 +156,7 @@ def test_absent_ean_is_persisted_as_not_found_without_numeric_coercion(db_sessio
 def test_same_request_id_reuses_record_but_conflicting_payload_returns_409(db_session) -> None:
     inventory_session = make_inventory_session(db_session)
     company = make_company(db_session)
-    make_catalog_item(db_session, company, ean="00042")
+    make_catalog_item(db_session, company, ean="06042")
     db_session.commit()
     request_id = uuid.uuid4()
 
@@ -164,13 +164,13 @@ def test_same_request_id_reuses_record_but_conflicting_payload_returns_409(db_se
         db_session,
         session_id=inventory_session.id,
         request_id=request_id,
-        ean="00042",
+        ean="06042",
     )
     retry = process_scan(
         db_session,
         session_id=inventory_session.id,
         request_id=request_id,
-        ean=" 00042 ",
+        ean=" 06042 ",
     )
 
     assert original is not None and retry is not None
@@ -181,7 +181,7 @@ def test_same_request_id_reuses_record_but_conflicting_payload_returns_409(db_se
             db_session,
             session_id=inventory_session.id,
             request_id=request_id,
-            ean="00043",
+            ean="06043",
         )
     assert error.value.status_code == 409
     assert db_session.query(ScanRecord).count() == 1
@@ -219,7 +219,7 @@ def test_changed_catalog_values_keep_event_snapshots_and_summary_varies(db_sessi
         company,
         article_number="ART-1",
         description="Snapshot item",
-        ean="00042",
+        ean="06042",
         netto_price=Decimal("10.00"),
     )
     db_session.commit()
@@ -228,7 +228,7 @@ def test_changed_catalog_values_keep_event_snapshots_and_summary_varies(db_sessi
         db_session,
         session_id=inventory_session.id,
         request_id=uuid.uuid4(),
-        ean="00042",
+        ean="06042",
     )
     assert first is not None
     item.description = "Renamed in catalog"
@@ -241,7 +241,7 @@ def test_changed_catalog_values_keep_event_snapshots_and_summary_varies(db_sessi
         db_session,
         session_id=inventory_session.id,
         request_id=uuid.uuid4(),
-        ean="00042",
+        ean="06042",
     )
     assert second is not None
 
@@ -264,7 +264,7 @@ def test_changed_catalog_values_keep_event_snapshots_and_summary_varies(db_sessi
 def test_empty_ean_is_ignored_and_deleted_catalog_entries_do_not_match(db_session) -> None:
     inventory_session = make_inventory_session(db_session)
     company = make_company(db_session)
-    item = make_catalog_item(db_session, company, ean="00042")
+    item = make_catalog_item(db_session, company, ean="06042")
     db_session.commit()
 
     db_session.delete(item)
@@ -280,7 +280,7 @@ def test_empty_ean_is_ignored_and_deleted_catalog_entries_do_not_match(db_sessio
         db_session,
         session_id=inventory_session.id,
         request_id=uuid.uuid4(),
-        ean="00042",
+        ean="06042",
     )
 
     assert result is not None

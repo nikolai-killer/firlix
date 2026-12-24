@@ -40,7 +40,7 @@ def test_import_round_trips_exported_counts_and_values_without_restoring_scan_at
     supplier = make_company(db_session, name="=Spiel & Spaß")
     item = make_catalog_item(
         db_session, supplier, article_number="+001", description='Toy; "large"\nSecond line',
-        ean="00042", netto_price=Decimal("1.00"),
+        ean="06042", netto_price=Decimal("1.00"),
     )
     db_session.commit()
     _scan(private_api, browser_headers, original.id, item.ean)
@@ -71,12 +71,12 @@ def test_scans_can_be_undone_or_corrected_without_reducing_imported_starting_cou
 ):
     supplier = make_company(db_session, name="Supplier")
     item = make_catalog_item(
-        db_session, supplier, article_number="A1", description="Toy", ean="00042", netto_price=Decimal("4.00"),
+        db_session, supplier, article_number="A1", description="Toy", ean="06042", netto_price=Decimal("4.00"),
     )
     db_session.commit()
     edited = (
         "Firma;EAN-Nummer;Artikel-Nr;Bezeichnung;Preis;Anzahl;Gesamtpreis\n"
-        "Supplier;00042;A1;Toy;2,50;12;30,00\n"
+        "Supplier;06042;A1;Toy;2,50;12;30,00\n"
         ";;;;;Gesamtpreis:;30,00\n"
     ).encode("utf-16")
     imported = _import(private_api, browser_headers, edited)

@@ -17,14 +17,23 @@ function groupScans(records: ScanRecord[]): ScanGroup[] {
     const timeDifference = new Date(right.scannedAt).valueOf() - new Date(left.scannedAt).valueOf();
     return Number.isNaN(timeDifference) ? 0 : timeDifference;
   });
-  const groups: ScanGroup[] = [];
+  const quantityByTarget = new Map<string, number>();
+  for (const { quantityTargetId, quantityContribution } of records) {
+    if (quantityTargetId && quantityContribution !== undefined) {
+      quantityByTarget.set(quantityTargetId, (quantityByTarget.get(quantityTargetId) ?? 0) + quantityContribution);
+    }
+  }
 
+  const groups: ScanGroup[] = [];
   for (const record of ordered) {
+    // Applied quantity scans show up as units on their matched item, not as separate rows.
+    if (record.status === "quantity_set" || record.status === "quantity_added") continue;
+    const count = 1 + (quantityByTarget.get(record.id) ?? 0);
     const previous = groups[groups.length - 1];
-    if (previous && previous.record.status === record.status && previous.record.ean === record.ean) {
-      previous.count += 1;
+    if (previous && !record.status.startsWith("quantity_") && previous.record.status === record.status && previous.record.ean === record.ean) {
+      previous.count += count;
     } else {
-      groups.push({ record, count: 1 });
+      groups.push({ record, count });
     }
   }
 
@@ -35,12 +44,11 @@ function scanDetail(record: ScanRecord, t: ReturnType<typeof useLocale>["t"]): s
   if (record.status === "matched") {
     return record.itemSummary?.companyName ?? record.companyName;
   }
-  if (record.status === "not_found") return undefined;
-  return t("sessions.recentScans.moreThanOne");
+  return record.status === "ambiguous" ? t("sessions.recentScans.moreThanOne") : undefined;
 }
 
 export function RecentScans({ records, showIntro = true }: RecentScansProps) {
-  const { t, formatDate, formatNumber } = useLocale();
+  const { locale, t, formatDate, formatNumber } = useLocale();
   const groups = groupScans(records);
   return (
     <section className="panel recent-scans" aria-labelledby="recent-scans-heading">
@@ -49,7 +57,7 @@ export function RecentScans({ records, showIntro = true }: RecentScansProps) {
           <h2 id="recent-scans-heading">{t("sessions.recentScans.title")}</h2>
           {showIntro && <p>{t("sessions.recentScans.intro")}</p>}
         </div>
-        <span className="panel-count">{formatNumber(records.length)}</span>
+        <span className="panel-count">{formatNumber(groups.reduce((total, { count }) => total + count, 0))}</span>
       </div>
       {groups.length === 0 ? (
         <p className="empty-state">{t("sessions.recentScans.empty")}</p>
@@ -60,10 +68,10 @@ export function RecentScans({ records, showIntro = true }: RecentScansProps) {
             return (
               <li className={`scan-entry scan-entry--${record.status}`} key={record.id}>
                 <div className="scan-entry__main">
-                  {record.status === "matched" && <span className="scan-entry__result">{scanResultLabel(record, t)}</span>}
+                  {record.status === "matched" && <span className="scan-entry__result">{scanResultLabel(record, locale)}</span>}
                   {record.status === "matched" && detail && <span className="scan-entry__detail">{detail}</span>}
                   <span className="scan-entry__ean number-text">{record.ean}</span>
-                  {record.status !== "matched" && <span className="scan-entry__result">{scanResultLabel(record, t)}</span>}
+                  {record.status !== "matched" && <span className="scan-entry__result">{scanResultLabel(record, locale)}</span>}
                   {record.status !== "matched" && count > 1 && (
                     <span className="scan-entry__count">
                       {t("sessions.recentScans.count.other", { count: formatNumber(count) })}

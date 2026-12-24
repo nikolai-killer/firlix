@@ -12,6 +12,8 @@ class ScanSubmissionRequest(BaseModel):
 
     request_id: uuid.UUID = Field(alias="requestId")
     ean: str = Field(max_length=64)
+    scanner_id: uuid.UUID | None = Field(default=None, alias="scannerId")
+    target_scan_id: uuid.UUID | None = Field(default=None, alias="targetScanId")
 
 
 class CountCorrectionSubmission(BaseModel):
@@ -28,8 +30,14 @@ class ScanRecordResponse(BaseModel):
     request_id: uuid.UUID = Field(alias="requestId")
     session_id: uuid.UUID = Field(alias="sessionId")
     ean: str
-    status: Literal["matched", "not_found", "ambiguous"]
+    status: Literal[
+        "matched", "not_found", "ambiguous", "quantity_set", "quantity_added", "quantity_zero", "quantity_no_item",
+    ]
     scanned_at: datetime = Field(alias="scannedAt")
+    quantity: int | None = None
+    quantity_after_scan: int | None = Field(default=None, alias="quantityAfterScan")
+    quantity_target_id: uuid.UUID | None = Field(default=None, alias="quantityTargetId")
+    quantity_contribution: int | None = Field(default=None, alias="quantityContribution")
     company_name: str | None = Field(default=None, alias="companyName")
     article_number: str | None = Field(default=None, alias="articleNumber")
     description: str | None = None

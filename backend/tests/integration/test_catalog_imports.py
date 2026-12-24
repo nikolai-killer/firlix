@@ -193,7 +193,7 @@ def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts
         company,
         article_number="0007",
         description="Historical item",
-        ean="0000000042",
+        ean="0000006042",
         netto_price=Decimal("8.00"),
     )
     remaining_item = make_catalog_item(

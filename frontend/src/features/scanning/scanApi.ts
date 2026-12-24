@@ -10,10 +10,12 @@ export async function submitScan(
   requestId: string,
   ean: string,
   csrfToken: string,
+  scannerId: string,
+  targetScanId?: string,
 ): Promise<ScanResponse | undefined> {
   const response = await apiRequest<ApiScanResponse | undefined>(`/sessions/${encodeURIComponent(sessionId)}/scans`, {
     method: "POST",
-    body: JSON.stringify({ requestId, ean }),
+    body: JSON.stringify({ requestId, ean, scannerId, targetScanId }),
   }, csrfToken);
   if (!response) return;
   return {

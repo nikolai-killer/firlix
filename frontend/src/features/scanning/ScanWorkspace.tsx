@@ -25,7 +25,7 @@ function readActivity(sessionId: string) {
 }
 
 export function ScanWorkspace({ session, csrfToken, onReview }: ScanWorkspaceProps) {
-  const { locale, t } = useLocale();
+  const { locale, t, formatNumber } = useLocale();
   const [records, setRecords] = useState<ScanRecord[]>([]);
   const [items, setItems] = useState<ItemSummaryRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -185,8 +185,17 @@ export function ScanWorkspace({ session, csrfToken, onReview }: ScanWorkspacePro
           <h2 id="undo-scan-title">{t("scan.undo.title")}</h2>
           {undoTarget && (
             <p id="undo-scan-target" className="scan-undo__target">
-              {scanResultLabel(undoTarget, t)}<br />
-              <span className="number-text">{undoTarget.ean}</span>
+              {undoTarget.quantityContribution !== undefined ? (
+                <>
+                  {undoTarget.description ?? t("sessions.recentScans.catalogItem")} ·{" "}
+                  <span className="number-text">+{formatNumber(undoTarget.quantityContribution)}</span>
+                </>
+              ) : (
+                <>
+                  {scanResultLabel(undoTarget, locale)}<br />
+                  <span className="number-text">{undoTarget.ean}</span>
+                </>
+              )}
             </p>
           )}
           {undoError && <p className="form-alert" role="alert">{displayMessage(locale, undoError)}</p>}

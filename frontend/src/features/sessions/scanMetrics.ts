@@ -18,7 +18,8 @@ function scanTimeUs(scannedAt: string): number {
 
 export function summarizeScans(records: readonly ScanRecord[]) {
   const times = records.map(({ scannedAt }) => scanTimeUs(scannedAt)).sort((a, b) => a - b);
-  const matchRate = records.length ? records.filter(({ status }) => status === "matched").length / records.length : null;
+  const lookups = records.filter(({ status }) => !status.startsWith("quantity_"));
+  const matchRate = lookups.length ? lookups.filter(({ status }) => status === "matched").length / lookups.length : null;
   const points: ScanTimelinePoint[] = [];
   if (!times.length || times.some((time) => !Number.isFinite(time))) {
     return { spanUs: null, pace: null, longestGapUs: null, matchRate, points };

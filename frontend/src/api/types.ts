@@ -11,7 +11,8 @@ export interface InventorySession {
   matchedScans: number;
 }
 
-export type ScanStatus = "matched" | "not_found" | "ambiguous";
+export type ScanStatus = "matched" | "not_found" | "ambiguous"
+  | "quantity_set" | "quantity_added" | "quantity_zero" | "quantity_no_item";
 
 export interface ItemSummaryRecord {
   id: string;
@@ -33,6 +34,10 @@ export interface ScanRecord {
   ean: string;
   scannedAt: string;
   status: ScanStatus;
+  quantity?: number;
+  quantityAfterScan?: number;
+  quantityTargetId?: string;
+  quantityContribution?: number;
   itemSummary?: Partial<ItemSummaryRecord>;
   companyName?: string;
   articleNumber?: string;

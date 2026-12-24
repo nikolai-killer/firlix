@@ -7,6 +7,7 @@ import { FormField } from "../../components/FormField";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { submitScan } from "./scanApi";
+import { quantityScanMessage } from "./scanResultLabel";
 
 interface ScannerProps {
   sessionId: string;
@@ -31,18 +32,23 @@ export function Scanner({
   const [feedback, setFeedback] = useState<LocalizedMessage | null>(null);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [pending, setPending] = useState(0);
+  const [scannerId] = useState(createRequestId);
   const inputRef = useRef<HTMLInputElement>(null);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const queueGenerationRef = useRef(0);
   const queuedScansRef = useRef(new Map<string, string>());
   const pendingRef = useRef(0);
+  // Only item lookups submitted from this view can become (or clear) the target.
+  const itemLookupsRef = useRef<{ id: string; matched: boolean }[]>([]);
   const onRecordRef = useRef(onRecord);
   const onUnsuccessfulScanRef = useRef(onUnsuccessfulScan);
   onRecordRef.current = onRecord;
   onUnsuccessfulScanRef.current = onUnsuccessfulScan;
 
   useEffect(() => {
-    if (lastUndoneScanId) setFeedback(null);
+    if (!lastUndoneScanId) return;
+    itemLookupsRef.current = itemLookupsRef.current.filter(({ id }) => id !== lastUndoneScanId);
+    setFeedback(null);
   }, [lastUndoneScanId]);
 
   function enqueueScan(rawValue: string) {
@@ -61,24 +67,31 @@ export function Scanner({
       try {
         if (generation !== queueGenerationRef.current) return;
         queuedScansRef.current.delete(requestId);
-        const result = await submitScan(sessionId, requestId, value, csrfToken);
+        const target = itemLookupsRef.current.at(-1);
+        const result = await submitScan(sessionId, requestId, value, csrfToken, scannerId, target?.matched ? target.id : undefined);
         if (!result) {
           setFeedback(catalogMessage("scan.feedback.alreadyRemoved"));
           return;
         }
         const record = recordFromResponse(result, value);
+        const quantityMessage = quantityScanMessage(record);
+        if (!quantityMessage) itemLookupsRef.current.push({ id: record.id, matched: record.status === "matched" });
         await onRecordRef.current(record, result.itemSummary);
-        if (record.status === "matched") {
-          setError(null);
-          setFeedback(catalogMessage("scan.feedback.matched"));
-        } else {
-          onUnsuccessfulScanRef.current?.();
-          setError(null);
-          setFeedback(record.status === "not_found"
-            ? catalogMessage("scan.feedback.notFound", { ean: value })
-            : catalogMessage("scan.feedback.ambiguous", { ean: value }));
+        setError(null);
+        switch (record.status) {
+          case "matched":
+          case "quantity_set":
+          case "quantity_added":
+            setFeedback(catalogMessage("scan.feedback.matched"));
+            break;
+          default:
+            onUnsuccessfulScanRef.current?.();
+            setFeedback(quantityMessage ?? (record.status === "not_found"
+              ? catalogMessage("scan.feedback.notFound", { ean: value })
+              : catalogMessage("scan.feedback.ambiguous", { ean: value })));
         }
       } catch (reason) {
+        itemLookupsRef.current = []; // A failed request may have changed the server-side target.
         onUnsuccessfulScanRef.current?.();
         const notSent = [...queuedScansRef.current.values()];
         queuedScansRef.current.clear();
@@ -121,6 +134,11 @@ export function Scanner({
     inputRef.current?.focus();
   }
 
+  const feedbackKey = feedback?.kind === "catalog" ? feedback.key : undefined;
+  const feedbackStyle = feedbackKey === "scan.feedback.notFound" ? " scan-feedback--not-found"
+    : feedbackKey === "scan.feedback.quantityZero" || feedbackKey === "scan.feedback.quantityNoItem" ? " scan-feedback--rejected"
+    : "";
+
   return (
     <section className="scanner-panel" aria-labelledby="scanner-title">
       <div className="scanner-panel__heading">
@@ -153,7 +171,7 @@ export function Scanner({
           ) : pending > 0 ? (
             <p className="scan-feedback" role="status" aria-live="polite">{t("scan.pending")}</p>
           ) : feedback ? (
-            <p className={`scan-feedback${feedback.kind === "catalog" && feedback.key === "scan.feedback.notFound" ? " scan-feedback--not-found" : ""}`} role="status" aria-live="polite">{displayMessage(locale, feedback)}</p>
+            <p className={`scan-feedback${feedbackStyle}`} role="status" aria-live="polite">{displayMessage(locale, feedback)}</p>
           ) : null}
         </div>
       )}

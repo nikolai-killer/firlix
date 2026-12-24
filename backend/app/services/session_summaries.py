@@ -7,7 +7,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import uuid
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import AppError
 from app.core.localization import translate
@@ -48,6 +48,7 @@ def get_item_summaries(db: Session, session_id: uuid.UUID) -> list[ItemSummary]:
             ScanRecord.status == "matched",
             ScanRecord.catalog_item_id.is_not(None),
         )
+        .options(selectinload(ScanRecord.quantity_scans))
         .order_by(ScanRecord.scanned_at.desc(), ScanRecord.id.desc())
     ).all()
     groups: dict[uuid.UUID, list[ScanRecord]] = defaultdict(list)
@@ -73,7 +74,8 @@ def _summarize_item(
     item_id: uuid.UUID, scans: list[ScanRecord], starting: ImportedStartingCount | None,
 ) -> ItemSummary:
     prices = {scan.unit_price_at_scan for scan in scans}
-    summed_price = sum((scan.unit_price_at_scan for scan in scans), start=Decimal("0.00"))
+    contributions = [(scan, scan.counted_units) for scan in scans]
+    summed_price = sum((scan.unit_price_at_scan * units for scan, units in contributions), start=Decimal("0.00"))
     if starting is not None:
         prices.add(None if starting.unit_price_cents is None else Decimal(starting.unit_price_cents) * _CENT)
         summed_price += Decimal(starting.total_price_cents) * _CENT
@@ -100,7 +102,7 @@ def _summarize_item(
         article_number=article_number,
         description=description,
         ean=ean,
-        count=len(scans) + imported_count,
+        count=sum(units for _, units in contributions) + imported_count,
         unit_price=unit_price,
         summed_price=format_money(summed_price),
         latest_scan_at=latest.scanned_at if latest is not None else None,

@@ -386,7 +386,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .scanner-feedback-region { margin-top: 8px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .scanner-feedback-region > p { margin: 0; }
 .scan-feedback { color: var(--color-success-text); }
-.scan-feedback--not-found, .scanner-feedback-region .form-alert { color: var(--color-danger-text); }
+.scan-feedback--not-found, .scan-feedback--rejected, .scanner-feedback-region .form-alert { color: var(--color-danger-text); }
 .scanner-feedback-region .form-alert { padding: 0; border: 0; border-radius: 0; background: transparent; font-size: inherit; font-weight: 600; line-height: inherit; }
 .recent-scans { padding: 18px 20px; }
 .recent-scans__list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
@@ -398,7 +398,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .scan-entry__ean, .scan-entry__detail, .scan-entry__time { color: var(--color-text-muted); font-size: 12px; }
 .scan-entry__time { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .scan-entry__quantity { flex: 0 0 auto; color: var(--color-text-secondary); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.scan-entry--not_found .scan-entry__result, .scan-entry--ambiguous .scan-entry__result { color: var(--color-danger-text); }
+.scan-entry--not_found .scan-entry__result, .scan-entry--ambiguous .scan-entry__result,
+.scan-entry--quantity_zero .scan-entry__result, .scan-entry--quantity_no_item .scan-entry__result { color: var(--color-danger-text); }
 
 .table-wrap { width: 100%; min-width: 0; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
