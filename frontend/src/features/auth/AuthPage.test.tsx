@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LanguageSwitch } from "../../components/LanguageSwitch";
 import { LocaleProvider } from "../../i18n/LocaleContext";
 import { ThemeProvider } from "../../theme/ThemeContext";
 import { AuthPage } from "./AuthPage";
@@ -44,7 +45,12 @@ describe("AuthPage", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><ThemeProvider><AuthPage onAuthenticated={vi.fn()} /></ThemeProvider></LocaleProvider>);
+    render(
+      <LocaleProvider initialLocale="en">
+        <LanguageSwitch />
+        <ThemeProvider><AuthPage onAuthenticated={vi.fn()} /></ThemeProvider>
+      </LocaleProvider>,
+    );
 
     await user.type(screen.getByRole("textbox", { name: /username/i }), "shop-operator");
     await user.type(screen.getByLabelText(/password/i), "wrong-pass");

@@ -4,7 +4,7 @@ Firlix is an authenticated inventory-count workspace for store operators. Operat
 
 ## Language
 
-German is the default and source language for new user-facing content. English is the other supported locale; keep UI copy and user-visible validation/API errors in parity. Use **Supplier** as the domain term; `Company` is the backend model name.
+The app UI is German-only for now, with no language switcher. German is the source language for new user-facing content; keep English translations in parity for UI copy and user-visible validation/API errors. The API defaults to German and also serves English via `Accept-Language`. Use **Supplier** as the domain term; `Company` is the backend model name.
 
 ## Counting and file formats
 

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, apiRequest, setCsrfToken } from "../api/client";
 import type { InventorySession } from "../api/types";
-import { LanguageSwitch } from "../components/LanguageSwitch";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useLocale } from "../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../i18n/messageState";
@@ -30,7 +29,6 @@ function AuthStatusFrame({ children }: { children: ReactNode }) {
   return (
     <main className="auth-page auth-page--status" id="main-content" tabIndex={-1}>
       <div className="auth-page__topbar">
-        <LanguageSwitch className="auth-page__locale-switch" />
         <ThemeToggle />
       </div>
       {children}

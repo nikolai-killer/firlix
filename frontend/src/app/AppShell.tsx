@@ -3,7 +3,6 @@ import { version } from "../../package.json";
 import { Button } from "../components/Button";
 import { BrandLockup } from "../components/BrandLockup";
 import { CompanyLogo } from "../components/CompanyLogo";
-import { LanguageSwitch } from "../components/LanguageSwitch";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useLocale } from "../i18n/LocaleContext";
 
@@ -84,7 +83,6 @@ export function AppShell({
             <span className="topbar__value">{activeSessionName ?? t("shell.activeSession.none")}</span>
           </div>
           <div className="topbar__actions">
-            <LanguageSwitch className="topbar__locale-switch" />
             <ThemeToggle />
             <Button type="button" variant="quiet" className="sign-out-button" onClick={onSignOut}>{t("shell.signOut")}</Button>
           </div>

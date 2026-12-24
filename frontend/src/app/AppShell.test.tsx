@@ -7,16 +7,16 @@ import { ThemeProvider } from "../theme/ThemeContext";
 import { AppShell } from "./AppShell";
 
 describe("AppShell", () => {
-  it("keeps the username out of the top bar while retaining its controls", () => {
+  it("shows theme and sign-out controls without a username or language switcher", () => {
     render(
       <ThemeProvider>
         <AppShell
-        currentView="sessions"
-        onNavigate={vi.fn()}
-        onSignOut={vi.fn()}
-        connectionStatus="connected"
-      >
-        <p>Workspace</p>
+          currentView="sessions"
+          onNavigate={vi.fn()}
+          onSignOut={vi.fn()}
+          connectionStatus="connected"
+        >
+          <p>Workspace</p>
         </AppShell>
       </ThemeProvider>,
     );
@@ -24,9 +24,9 @@ describe("AppShell", () => {
     const topbar = screen.getByRole("banner");
     expect(topbar).not.toHaveTextContent("Operator");
     expect(screen.getByRole("status")).toHaveTextContent("Verbunden");
-    expect(screen.getByRole("button", { name: "Abmelden" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Dunkelmodus aktivieren" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Deutsch" })).toBeInTheDocument();
+    expect(within(topbar).getByRole("button", { name: "Abmelden" })).toBeInTheDocument();
+    expect(within(topbar).getByRole("button", { name: "Dunkelmodus aktivieren" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /^(Sprache|Language)$/i })).not.toBeInTheDocument();
   });
 
   it("uses the Firlefanz logo as a shortcut to Sessions above connection status", async () => {
