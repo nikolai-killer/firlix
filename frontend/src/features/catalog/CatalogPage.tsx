@@ -6,7 +6,7 @@ import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { CompanyForm } from "./CompanyForm";
 import { deleteCompany, listCompanies, listCompanyItems } from "./catalogApi";
-import { ImportPanel } from "./ImportPanel";
+import { ImportPanel, type ImportSummary } from "./ImportPanel";
 import { ItemTable } from "./ItemTable";
 import { parseCatalogRoute } from "./catalogRoutes";
 import { TableDeleteButton } from "../../components/TableDeleteButton";
@@ -44,10 +44,12 @@ function isUnmodifiedClick(event: MouseEvent): boolean {
 }
 
 export function CatalogPage({ csrfToken }: CatalogPageProps) {
-  const { locale, t } = useLocale();
+  const { locale, t, formatNumber } = useLocale();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(() => supplierIdFromLocation());
   const [items, setItems] = useState<CatalogItem[]>([]);
+  const [itemReload, setItemReload] = useState(0);
+  const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [companiesLoaded, setCompaniesLoaded] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
@@ -116,6 +118,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   useEffect(() => {
     function restoreSupplierFromHistory() {
       setSelectedCompanyId(supplierIdFromLocation());
+      setImportSummary(null);
       setStatus(null);
       setError(null);
     }
@@ -167,16 +170,15 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         if (active) setLoadingItems(false);
       });
     return () => { active = false; };
-  }, [selectedCompanyId, selectedCompany?.id]);
+  }, [selectedCompanyId, selectedCompany?.id, itemReload]);
 
-  const reloadItems = useCallback(() => {
-    if (!selectedCompanyId) return;
-    listCompanyItems(selectedCompanyId)
-      .then(setItems)
-      .catch((reason: unknown) => setError(reason instanceof ApiError
-        ? serverMessage(reason.message, reason.locale, "catalog.error.loadItems")
-        : catalogMessage("catalog.error.loadItems")));
-  }, [selectedCompanyId]);
+  const reloadItems = useCallback(() => setItemReload((current) => current + 1), []);
+
+  function handleImportResult(summary: ImportSummary | null) {
+    if (supplierIdFromLocation() !== selectedCompanyId) return;
+    setImportSummary(summary);
+    if (summary) reloadItems();
+  }
 
   function requestCompanyDeletion(company: Company, trigger: HTMLButtonElement) {
     deleteTriggerRef.current = trigger;
@@ -244,6 +246,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   function openSupplier(companyId: string) {
     window.history.pushState(null, "", supplierDetailPath(companyId));
     setSelectedCompanyId(companyId);
+    setImportSummary(null);
     setError(null);
     setStatus(null);
   }
@@ -251,6 +254,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   function showSupplierOverview() {
     window.history.pushState(null, "", "/catalog");
     setSelectedCompanyId(null);
+    setImportSummary(null);
     setError(null);
     setStatus(null);
   }
@@ -354,8 +358,19 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         <>
           <div className="catalog-management-grid">
             <CompanyForm company={selectedCompany} csrfToken={csrfToken} defaultPriority={defaultPriority} onSaved={handleCompanySaved} />
-            <ImportPanel companyId={selectedCompany.id} csrfToken={csrfToken} onCommitted={reloadItems} />
+            <ImportPanel key={selectedCompany.id} companyId={selectedCompany.id} csrfToken={csrfToken} onImportResult={handleImportResult} />
           </div>
+          {importSummary && (
+            <p className="inline-success" role="status">
+              {t(importSummary.imported === 1 ? "catalog.import.status.imported.one" : "catalog.import.status.imported.other", {
+                imported: formatNumber(importSummary.imported),
+                rejectedPart: importSummary.rejected === 0 ? "" : t(importSummary.rejected === 1
+                  ? "catalog.import.status.rejectedPart.one" : "catalog.import.status.rejectedPart.other", {
+                  rejected: formatNumber(importSummary.rejected),
+                }),
+              })}
+            </p>
+          )}
           <ItemTable
             companyId={selectedCompany.id}
             items={items}

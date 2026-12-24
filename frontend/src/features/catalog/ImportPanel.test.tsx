@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LocaleProvider } from "../../i18n/LocaleContext";
 import { LanguageSwitch } from "../../components/LanguageSwitch";
+import { LocaleProvider } from "../../i18n/LocaleContext";
 import { ImportPanel } from "./ImportPanel";
 
 function jsonResponse(body: unknown) {
@@ -11,87 +11,176 @@ function jsonResponse(body: unknown) {
 
 const validRow = {
   lineNumber: 2,
-  valid: true,
+  accepted: true,
   values: { articleNumber: "0007", description: "Picture book", ean: "00001234", nettoPrice: "5.00" },
-  errors: [],
 };
 const rejectedRow = {
   lineNumber: 3,
-  valid: false,
+  accepted: false,
   values: { articleNumber: "0008", description: "Puzzle", ean: "00005678", nettoPrice: "bad" },
-  errors: ["Netto must be a decimal amount."],
+  reason: "Netto must be a decimal amount.",
 };
+const conflictRow = {
+  ...validRow,
+  accepted: false,
+  reason: "An item with this EAN already exists.",
+};
+const supplierData = "Artikelnummer;Artikelbezeichnung;EAN;Netto\n0007;Picture book;00001234;5.00\n0008;Puzzle;00005678;bad";
+
+function setup() {
+  const onImportResult = vi.fn();
+  const user = userEvent.setup();
+  render(<LocaleProvider initialLocale="en"><ImportPanel companyId="company-1" csrfToken="csrf" onImportResult={onImportResult} /></LocaleProvider>);
+  const picker = screen.getByLabelText<HTMLInputElement>("Supplier file", { exact: true });
+  const trigger = screen.getByRole("button", { name: "Import" });
+  return { onImportResult, user, picker, trigger };
+}
 
 describe("ImportPanel", () => {
   beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
 
-  it("previews every row, shows correction reasons, then commits only valid rows", async () => {
+  it("opens the file picker directly and previews every row before submitting only valid rows", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow] }))
-      .mockResolvedValueOnce(jsonResponse({ importedCount: 1, rejectedCount: 1, rows: [
-        { ...validRow, outcome: "imported" },
-        { ...rejectedRow, outcome: "rejected" },
-      ] }));
-    const user = userEvent.setup();
-    render(<LocaleProvider initialLocale="en"><ImportPanel companyId="company-1" csrfToken="csrf" /></LocaleProvider>);
+      .mockResolvedValueOnce(jsonResponse({ acceptedCount: 1, rejectedCount: 0, rows: [validRow] }));
+    const { onImportResult, user, picker, trigger } = setup();
+    const panel = screen.getByRole("region", { name: "Import supplier file" });
+    expect(within(panel).getAllByRole("button")).toEqual([trigger]);
+    expect(picker).not.toBeVisible();
+    const openPicker = vi.spyOn(picker, "click");
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    expect(openPicker).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    openPicker.mockRestore();
 
-    const file = new File(
-      ["Artikelnummer;Artikelbezeichnung;EAN;Netto\n0007;Picture book;00001234;5.00\n0008;Puzzle;00005678;bad"],
-      "items.csv",
-      { type: "text/csv" },
-    );
-    await user.upload(screen.getByLabelText("Supplier file", { exact: true }), file);
-    await user.click(screen.getByRole("button", { name: /preview import/i }));
+    const file = new File([supplierData], "items.csv", { type: "text/csv" });
+    await user.upload(picker, file);
+    const dialog = await screen.findByRole("dialog", { name: "Import preview" });
+    expect(within(dialog).getByRole("heading")).toHaveFocus();
+    expect(within(dialog).getByText("2 rows checked, 1 ready")).toBeInTheDocument();
+    const table = within(dialog).getByRole("table");
+    expect(within(table).getByRole("row", { name: /picture book/i })).toHaveTextContent("0007");
+    expect(within(table).getByRole("row", { name: /puzzle/i })).toHaveTextContent(rejectedRow.reason);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [previewUrl, previewRequest] = vi.mocked(fetch).mock.calls[0];
+    expect(previewUrl).toEqual(expect.stringMatching(/\/companies\/company-1\/imports\/preview$/));
+    expect((previewRequest?.body as FormData).get("file")).toBe(file);
 
-    const valid = await screen.findByRole("row", { name: /picture book/i });
-    expect(within(valid).getByText(/ready/i)).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: /puzzle/i })).toHaveTextContent(/netto must be a decimal/i);
-    expect(screen.getByRole("button", { name: /import 1 valid row/i })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: /import 1 valid row/i }));
-
-    expect(await screen.findByText(/1 item imported/i)).toHaveAttribute("role", "status");
-    const commitCall = vi.mocked(fetch).mock.calls.at(-1);
-    expect(commitCall?.[0]).toEqual(expect.stringMatching(/\/companies\/company-1\/imports\/commit$/));
-    expect(commitCall?.[1]).toEqual(expect.objectContaining({
+    await user.click(within(dialog).getByRole("button", { name: "Import items" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(onImportResult).toHaveBeenLastCalledWith({ imported: 1, rejected: 1 });
+    const [commitUrl, commitRequest] = vi.mocked(fetch).mock.calls[1];
+    expect(commitUrl).toEqual(expect.stringMatching(/\/companies\/company-1\/imports\/commit$/));
+    expect(commitRequest).toEqual(expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ rows: [{ lineNumber: validRow.lineNumber, ...validRow.values }] }),
     }));
-    expect(new Headers(commitCall?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf");
+    expect(new Headers(commitRequest?.headers).get("X-CSRF-Token")).toBe("csrf");
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it("replaces stale server row reasons when the display language changes", async () => {
+  it("discards the preview on Cancel or Escape and allows the same TXT file to be selected again", async () => {
+    vi.mocked(fetch).mockImplementation(async () => jsonResponse({ rows: [validRow] }));
+    const { onImportResult, user, picker, trigger } = setup();
+    const file = new File([supplierData], "items.txt", { type: "text/plain" });
+    await user.upload(picker, file);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    await user.upload(picker, file);
+    const nextDialog = await screen.findByRole("dialog");
+    // Escape dispatches the native dialog's cancel event in browsers.
+    fireEvent(nextDialog, new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(fetch).mock.calls.every(([url]) => String(url).endsWith("/imports/preview"))).toBe(true);
+    expect(onImportResult.mock.calls).toEqual([[null], [null]]);
+  });
+
+  it.each([
+    ["empty preview", () => Promise.resolve(jsonResponse({ rows: [], errors: ["Missing required headers."] })), "Missing required headers."],
+    ["failed request", () => Promise.reject(new Error("network error")), "The service could not be reached. Check your connection and try again."],
+  ] as const)("reports a %s at the picker without opening the dialog", async (_, response, message) => {
+    vi.mocked(fetch).mockImplementationOnce(response);
+    const { user, picker, trigger } = setup();
+    await user.upload(picker, new File(["bad file"], "items.txt", { type: "text/plain" }));
+
+    const panel = screen.getByRole("region", { name: "Import supplier file" });
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toBeEnabled();
+  });
+
+  it("keeps every row and shows both stages' reasons when the server imports none", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow] }))
+      .mockResolvedValueOnce(jsonResponse({ acceptedCount: 0, rejectedCount: 1, rows: [conflictRow] }));
+    const { onImportResult, user, picker } = setup();
+    await user.upload(picker, new File([supplierData], "items.csv"));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Import items" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("No items were imported");
+    expect(within(dialog).getByRole("row", { name: /picture book/i })).toHaveTextContent(conflictRow.reason);
+    expect(within(dialog).getByRole("row", { name: /puzzle/i })).toHaveTextContent(rejectedRow.reason);
+    expect(within(dialog).getByRole("button", { name: "Import items" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(onImportResult.mock.calls).toEqual([[null]]);
+  });
+
+  it("blocks dismissal and submission while committing, then keeps the preview on failure so it can be retried", async () => {
+    let rejectCommit!: (error: Error) => void;
+    const commitResponse = new Promise<Response>((_, reject) => { rejectCommit = reject; });
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ rows: [validRow] }))
+      .mockReturnValueOnce(commitResponse)
+      .mockResolvedValueOnce(jsonResponse({ acceptedCount: 1, rejectedCount: 0, rows: [validRow] }));
+    const { onImportResult, user, picker } = setup();
+    await user.upload(picker, new File([supplierData], "items.csv"));
+    const dialog = await screen.findByRole("dialog");
+    await user.dblClick(within(dialog).getByRole("button", { name: "Import items" }));
+
+    expect(within(dialog).getByRole("button", { name: "Importing…" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(fireEvent(dialog, new Event("cancel", { cancelable: true }))).toBe(false);
+    expect(dialog).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    rejectCommit(new Error("network error"));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The service could not be reached. Check your connection and try again.");
+    expect(within(dialog).getByRole("row", { name: /picture book/i })).toHaveTextContent("Ready");
+    await user.click(within(dialog).getByRole("button", { name: "Import items" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onImportResult).toHaveBeenLastCalledWith({ imported: 1, rejected: 0 });
+  });
+
+  it("disables confirmation with no ready rows and replaces stale server reasons after a locale change", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ rows: [rejectedRow] }));
     const user = userEvent.setup();
     render(
       <LocaleProvider initialLocale="en">
         <LanguageSwitch />
-        <ImportPanel companyId="company-1" csrfToken="csrf" />
+        <ImportPanel companyId="company-1" csrfToken="csrf" onImportResult={vi.fn()} />
       </LocaleProvider>,
     );
 
-    const file = new File(
-      ["Artikelnummer;Artikelbezeichnung;EAN;Netto\n0008;Puzzle;00005678;bad"],
-      "items.csv",
-      { type: "text/csv" },
-    );
-    await user.upload(screen.getByLabelText("Supplier file", { exact: true }), file);
-    await user.click(screen.getByRole("button", { name: /preview import/i }));
-    const row = await screen.findByRole("row", { name: /puzzle/i });
-    expect(row).toHaveTextContent(/netto must be a decimal/i);
+    await user.upload(screen.getByLabelText("Supplier file"), new File([supplierData], "items.csv"));
+    const dialog = await screen.findByRole("dialog");
+    const row = within(dialog).getByRole("row", { name: /puzzle/i });
+    expect(row).toHaveTextContent(rejectedRow.reason);
+    expect(within(dialog).getByRole("button", { name: "Import items" })).toBeDisabled();
 
     await user.click(screen.getByRole("radio", { name: "Deutsch" }));
 
     expect(row).toHaveTextContent(/Importgründe stammen aus der vorherigen Sprache/i);
-    expect(row).not.toHaveTextContent(/netto must be a decimal/i);
+    expect(row).not.toHaveTextContent(rejectedRow.reason);
     expect(row).toHaveTextContent("0008");
     expect(row).toHaveTextContent("Puzzle");
-  });
-
-  it("requires a selected company before a file can be previewed", () => {
-    render(<LocaleProvider initialLocale="en"><ImportPanel companyId={null} csrfToken="csrf" /></LocaleProvider>);
-
-    expect(screen.getByRole("button", { name: /preview import/i })).toBeDisabled();
-    expect(screen.getByText(/choose a supplier before importing/i)).toBeInTheDocument();
   });
 });

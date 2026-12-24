@@ -120,6 +120,41 @@ describe("CatalogPage", () => {
     expect(await screen.findByRole("row", { name: /oak shelf tag/i })).toBeInTheDocument();
   });
 
+  it("returns to the supplier's refreshed articles and reports rejections from both import stages", async () => {
+    window.history.replaceState(null, "", "/catalog/suppliers/company-north-star");
+    const currentItems = itemsBySupplier["company-north-star"];
+    const importedItem = item("item-north-3", "company-north-star", "0007", "Bilderbuch", "00001234", "5.00");
+    const readyRow = { lineNumber: 2, accepted: true, values: { articleNumber: "0007", description: "Bilderbuch", ean: "00001234", nettoPrice: "5.00" } };
+    const conflictRow = { lineNumber: 3, accepted: true, values: { articleNumber: "0008", description: "Puzzle", ean: "0000101", nettoPrice: "5.00" } };
+    const invalidRow = { lineNumber: 4, accepted: false, values: { articleNumber: "0009", description: "Malbuch", ean: "0000217", nettoPrice: "bad" }, reason: "Ungültiger Nettopreis." };
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ companies: suppliers }))
+      .mockResolvedValueOnce(jsonResponse({ items: currentItems }))
+      .mockResolvedValueOnce(jsonResponse({ rows: [readyRow, conflictRow, invalidRow] }))
+      .mockResolvedValueOnce(jsonResponse({ acceptedCount: 1, rejectedCount: 1, rows: [readyRow, { ...conflictRow, accepted: false, reason: "Die EAN ist bereits vergeben." }] }))
+      .mockResolvedValueOnce(jsonResponse({ items: [...currentItems, importedItem] }));
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="de"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
+
+    await screen.findByRole("row", { name: /atlas/i });
+    const panel = screen.getByRole("region", { name: "Lieferantendatei Importieren" });
+    await user.click(within(panel).getByRole("button", { name: "Import" }));
+    await user.upload(within(panel).getByLabelText("Lieferantendatei"), new File(["supplier data"], "items.txt"));
+    const dialog = await screen.findByRole("dialog", { name: "Importvorschau" });
+    await user.click(within(dialog).getByRole("button", { name: "Artikel Importieren" }));
+
+    const itemTable = screen.getByRole("table", { name: "Artikel des ausgewählten Lieferanten" });
+    expect(await within(itemTable).findByRole("row", { name: /bilderbuch/i })).toBeInTheDocument();
+    expect(within(itemTable).getByRole("row", { name: /atlas/i })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const summary = screen.getByRole("status");
+    expect(summary).toHaveTextContent("1 Artikel importiert, 2 Zeilen abgelehnt.");
+    expect(panel).not.toContainElement(summary);
+    expect(summary.compareDocumentPosition(itemTable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
+    expect(fetch).toHaveBeenCalledTimes(5);
+  });
+
   it("shows only a header add action after an empty catalog loads", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ companies: [] }));
     const user = userEvent.setup();

@@ -1,47 +1,71 @@
-import { useState, type FormEvent } from "react";
-import type { ImportRow } from "../../api/types";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
+import type { ImportRow } from "../../api/types";
 import { Button } from "../../components/Button";
-import { FormField } from "../../components/FormField";
-import { useLocale } from "../../i18n/LocaleContext";
 import type { Locale } from "../../i18n/catalogs";
+import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { commitImport, previewImport } from "./catalogApi";
 
-interface ImportPanelProps {
-  companyId: string | null;
-  csrfToken: string;
-  onCommitted?: () => void;
+export interface ImportSummary {
+  imported: number;
+  rejected: number;
 }
 
-export function ImportPanel({ companyId, csrfToken, onCommitted }: ImportPanelProps) {
-  const { locale, t, formatNumber } = useLocale();
-  const [file, setFile] = useState<File | null>(null);
-  const [rows, setRows] = useState<ImportRow[]>([]);
-  const [previewed, setPreviewed] = useState(false);
-  const [working, setWorking] = useState(false);
-  const [error, setError] = useState<LocalizedMessage | null>(null);
-  const [status, setStatus] = useState<LocalizedMessage | null>(null);
-  const [rowMessageLocale, setRowMessageLocale] = useState<Locale | null>(null);
+interface ImportPanelProps {
+  companyId: string;
+  csrfToken: string;
+  onImportResult: (summary: ImportSummary | null) => void;
+}
 
-  async function handlePreview(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!companyId || !file || working) return;
-    setWorking(true);
+interface PreviewRow extends ImportRow {
+  reasonLocale: Locale;
+}
+
+export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPanelProps) {
+  const { locale, t, formatNumber } = useLocale();
+  const pickerRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [rows, setRows] = useState<PreviewRow[] | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<LocalizedMessage | null>(null);
+  const previewOpen = rows !== null;
+  const readyCount = rows?.filter((row) => row.valid).length ?? 0;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!previewOpen || !dialog) return;
+    const trigger = triggerRef.current;
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    titleRef.current?.focus();
+    return () => {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, [previewOpen]);
+
+  function dismissPreview() {
+    if (pending) return;
+    setRows(null);
     setError(null);
-    setStatus(null);
-    setRows([]);
-    setRowMessageLocale(null);
-    setPreviewed(false);
-    const requestLocale = locale;
+  }
+
+  async function handlePreview(file: File) {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    onImportResult(null);
     try {
       const result = await previewImport(companyId, file, csrfToken);
-      setRows(result.rows);
-      setRowMessageLocale(requestLocale);
-      setPreviewed(true);
-      if (!result.rows.length) {
+      if (result.rows.length > 0) {
+        setRows(result.rows.map((row) => ({ ...row, reasonLocale: locale })));
+      } else {
         setError(result.errors?.length
-          ? serverMessage(result.errors.join(" "), requestLocale, "catalog.import.emptyFile")
+          ? serverMessage(result.errors.join(" "), locale, "catalog.import.emptyFile")
           : catalogMessage("catalog.import.emptyFile"));
       }
     } catch (reason) {
@@ -49,134 +73,135 @@ export function ImportPanel({ companyId, csrfToken, onCommitted }: ImportPanelPr
         ? serverMessage(reason.message, reason.locale, "catalog.import.error.preview")
         : catalogMessage("catalog.import.error.preview"));
     } finally {
-      setWorking(false);
+      setPending(false);
     }
   }
 
   async function handleCommit() {
-    if (!companyId || !previewed || working) return;
+    if (!rows || pending || readyCount === 0) return;
     const validRows = rows.filter((row) => row.valid);
-    if (validRows.length === 0) return;
-    setWorking(true);
+    setPending(true);
     setError(null);
-    setStatus(null);
-    const requestLocale = locale;
     try {
       const result = await commitImport(companyId, validRows, csrfToken);
-      if (Array.isArray(result.rows)) {
-        setRows(result.rows);
-        setRowMessageLocale(requestLocale);
+      const imported = result.importedCount ?? result.rows?.filter((row) => row.valid).length ?? validRows.length;
+      if (imported === 0) {
+        const failures = new Map(result.rows?.map((row) => [row.lineNumber, row.errors]));
+        setRows(rows.map((row) => row.valid
+          ? { ...row, valid: false, errors: failures.get(row.lineNumber) ?? [], reasonLocale: locale }
+          : row));
+        setError(result.errors?.length
+          ? serverMessage(result.errors.join(" "), locale, "catalog.import.noneImported")
+          : catalogMessage("catalog.import.noneImported"));
+        return;
       }
-      const imported = result.importedCount ?? validRows.length;
-      const rejected = result.rejectedCount ?? Math.max(0, rows.length - imported);
-      const rejectedPart = rejected > 0
-        ? t(rejected === 1 ? "catalog.import.status.rejectedPart.one" : "catalog.import.status.rejectedPart.other", {
-            rejected: formatNumber(rejected),
-          })
-        : "";
-      setStatus(catalogMessage(imported === 1 ? "catalog.import.status.imported.one" : "catalog.import.status.imported.other", {
-        imported: formatNumber(imported),
-        rejectedPart,
-      }));
-      onCommitted?.();
+
+      const previewRejected = rows.length - validRows.length;
+      const commitRejected = result.rejectedCount ?? (validRows.length - imported);
+      setRows(null);
+      onImportResult({ imported, rejected: previewRejected + commitRejected });
     } catch (reason) {
       setError(reason instanceof ApiError
         ? serverMessage(reason.message, reason.locale, "catalog.import.error.commit")
         : catalogMessage("catalog.import.error.commit"));
     } finally {
-      setWorking(false);
+      setPending(false);
     }
   }
 
-  const validCount = rows.filter((row) => row.valid).length;
-  const rowCount = formatNumber(rows.length);
-  const readyCount = formatNumber(validCount);
-
   return (
     <section className="panel import-panel" aria-labelledby="import-panel-heading">
-      <div className="panel-heading">
-        <div>
-          <h2 id="import-panel-heading">{t("catalog.import.title")}</h2>
-          <p>{t("catalog.import.intro")}</p>
-        </div>
-      </div>
-      {!companyId && <p className="empty-state">{t("catalog.import.noCompany")}</p>}
-      <form className="import-form" onSubmit={handlePreview}>
-        <FormField
-          id="supplier-file"
-          label={t("catalog.import.file")}
-          hint={t("catalog.import.fileHint")}
-          action={(
-            <Button type="submit" variant="secondary" disabled={!companyId || !file || working}>
-              {working && !previewed ? t("catalog.import.previewing") : t("catalog.import.preview")}
-            </Button>
-          )}
-        >
-          <input
-            accept=".csv,.txt,text/csv,text/plain"
-            disabled={!companyId || working}
-            id="supplier-file"
-            name="file"
-            type="file"
-            onChange={(event) => {
-              setFile(event.target.files?.[0] ?? null);
-              setRows([]);
-              setRowMessageLocale(null);
-              setPreviewed(false);
-              setError(null);
-              setStatus(null);
-            }}
-          />
-        </FormField>
-      </form>
-      {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
-      {status && <p className="inline-success" role="status" aria-live="polite">{displayMessage(locale, status)}</p>}
-      {previewed && (
-        <div className="import-results">
-          <div className="import-results__heading">
-            <p role="status">{t("catalog.import.rowsChecked", { rows: rowCount, ready: readyCount })}</p>
-            <Button type="button" onClick={() => void handleCommit()} disabled={validCount === 0 || working}>
-              {working ? t("catalog.import.importing") : t(validCount === 1 ? "catalog.import.importValidRows.one" : "catalog.import.importValidRows.other", { count: validCount })}
-            </Button>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <caption className="visually-hidden">{t("catalog.import.tableCaption")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("catalog.import.line")}</th>
-                  <th scope="col">{t("catalog.itemTable.column.articleNumber")}</th>
-                  <th scope="col">{t("catalog.itemTable.column.item")}</th>
-                  <th scope="col">{t("catalog.itemTable.column.ean")}</th>
-                  <th scope="col">{t("catalog.itemTable.column.netto")}</th>
-                  <th scope="col">{t("catalog.import.result.ready")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.lineNumber}>
-                    <td data-label={t("catalog.import.line")}>{row.lineNumber}</td>
-                    <td data-label={t("catalog.itemTable.column.articleNumber")} className="number-text">{row.values.articleNumber}</td>
-                    <td data-label={t("catalog.itemTable.column.item")}>{row.values.description}</td>
-                    <td data-label={t("catalog.itemTable.column.ean")} className="number-text">{row.values.ean}</td>
-                    <td data-label={t("catalog.itemTable.column.netto")} className="number-text">{row.values.nettoPrice}</td>
-                    <td data-label={t("catalog.import.result.ready")}>
-                      {row.valid ? <span className="result-label result-label--valid">{t(row.outcome === "imported" ? "catalog.import.result.imported" : "catalog.import.result.ready")}</span> : (
-                        <div className="row-errors">
-                          <span className="result-label result-label--invalid">{t("catalog.import.result.rejected")}</span>
-                          <ul>{(rowMessageLocale !== null && rowMessageLocale !== locale
-                            ? [t("catalog.import.reasonLocaleChanged")]
-                            : row.errors).map((message, index) => <li key={`${row.lineNumber}-${index}`}>{message}</li>)}</ul>
-                        </div>
-                      )}
-                    </td>
+      <h2 id="import-panel-heading">{t("catalog.import.title")}</h2>
+      <Button
+        ref={triggerRef}
+        type="button"
+        variant="secondary"
+        aria-haspopup="dialog"
+        disabled={pending && !previewOpen}
+        onClick={() => pickerRef.current?.click()}
+      >
+        {t(pending && !previewOpen ? "catalog.import.previewing" : "catalog.import.pickFile")}
+      </Button>
+      <input
+        ref={pickerRef}
+        aria-label={t("catalog.import.file")}
+        accept=".csv,.txt,text/csv,text/plain"
+        type="file"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void handlePreview(file);
+        }}
+      />
+      {!previewOpen && error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
+      <dialog
+        ref={dialogRef}
+        className="confirm-dialog supplier-import-dialog"
+        aria-modal="true"
+        aria-labelledby="supplier-import-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          dismissPreview();
+        }}
+      >
+        {rows && (
+          <div className="confirm-dialog__content import-results">
+            <header>
+              <h2 ref={titleRef} id="supplier-import-title" tabIndex={-1}>{t("catalog.import.preview")}</h2>
+              <p className="import-results__summary" role="status">{t("catalog.import.rowsChecked", {
+                rows: formatNumber(rows.length),
+                ready: formatNumber(readyCount),
+              })}</p>
+              {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
+            </header>
+            <div className="table-wrap" role="region" aria-label={t("catalog.import.tableCaption")} tabIndex={0}>
+              <table>
+                <caption className="visually-hidden">{t("catalog.import.tableCaption")}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("catalog.import.line")}</th>
+                    <th scope="col">{t("catalog.itemTable.column.articleNumber")}</th>
+                    <th scope="col">{t("catalog.itemTable.column.item")}</th>
+                    <th scope="col">{t("catalog.itemTable.column.ean")}</th>
+                    <th scope="col">{t("catalog.itemTable.column.netto")}</th>
+                    <th scope="col">{t("catalog.import.result.column")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.lineNumber}>
+                      <td data-label={t("catalog.import.line")}>{row.lineNumber}</td>
+                      <td data-label={t("catalog.itemTable.column.articleNumber")} className="number-text">{row.values.articleNumber}</td>
+                      <td data-label={t("catalog.itemTable.column.item")}>{row.values.description}</td>
+                      <td data-label={t("catalog.itemTable.column.ean")} className="number-text">{row.values.ean}</td>
+                      <td data-label={t("catalog.itemTable.column.netto")} className="number-text">{row.values.nettoPrice}</td>
+                      <td data-label={t("catalog.import.result.column")}>
+                        {row.valid ? <span className="result-label result-label--valid">{t("catalog.import.result.ready")}</span> : (
+                          <div className="row-errors">
+                            <span className="result-label result-label--invalid">{t("catalog.import.result.rejected")}</span>
+                            {row.errors.length > 0 && <ul>{(row.reasonLocale !== locale
+                              ? [t("catalog.import.reasonLocaleChanged")]
+                              : row.errors).map((message, index) => <li key={index}>{message}</li>)}</ul>}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="confirm-dialog__actions">
+              <Button type="button" variant="secondary" onClick={dismissPreview} disabled={pending}>
+                {t("catalog.import.cancel")}
+              </Button>
+              <Button type="button" onClick={() => void handleCommit()} disabled={readyCount === 0 || pending}>
+                {t(pending ? "catalog.import.importing" : "catalog.import.confirm")}
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </dialog>
     </section>
   );
 }
