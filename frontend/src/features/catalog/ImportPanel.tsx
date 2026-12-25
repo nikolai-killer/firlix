@@ -32,7 +32,8 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const previewOpen = rows !== null;
-  const readyCount = rows?.filter((row) => row.valid).length ?? 0;
+  const rejectedRows = rows?.filter((row) => !row.valid) ?? [];
+  const readyCount = (rows?.length ?? 0) - rejectedRows.length;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -155,42 +156,42 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
               })}</p>
               {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
             </header>
-            <div className="table-wrap" role="region" aria-label={t("catalog.import.tableCaption")} tabIndex={0}>
-              <table>
-                <caption className="visually-hidden">{t("catalog.import.tableCaption")}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{t("catalog.import.line")}</th>
-                    <th scope="col">{t("catalog.itemTable.column.articleNumber")}</th>
-                    <th scope="col">{t("catalog.itemTable.column.item")}</th>
-                    <th scope="col">{t("catalog.itemTable.column.ean")}</th>
-                    <th scope="col">{t("catalog.itemTable.column.netto")}</th>
-                    <th scope="col">{t("catalog.import.result.column")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.lineNumber}>
-                      <td data-label={t("catalog.import.line")}>{row.lineNumber}</td>
-                      <td data-label={t("catalog.itemTable.column.articleNumber")} className="number-text">{row.values.articleNumber}</td>
-                      <td data-label={t("catalog.itemTable.column.item")}>{row.values.description}</td>
-                      <td data-label={t("catalog.itemTable.column.ean")} className="number-text">{row.values.ean}</td>
-                      <td data-label={t("catalog.itemTable.column.netto")} className="number-text">{row.values.nettoPrice}</td>
-                      <td data-label={t("catalog.import.result.column")}>
-                        {row.valid ? <span className="result-label result-label--valid">{t("catalog.import.result.ready")}</span> : (
+            {rejectedRows.length > 0 && (
+              <div className="table-wrap" role="region" aria-label={t("catalog.import.tableCaption")} tabIndex={0}>
+                <table>
+                  <caption className="visually-hidden">{t("catalog.import.tableCaption")}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t("catalog.import.line")}</th>
+                      <th scope="col">{t("catalog.itemTable.column.articleNumber")}</th>
+                      <th scope="col">{t("catalog.itemTable.column.item")}</th>
+                      <th scope="col">{t("catalog.itemTable.column.ean")}</th>
+                      <th scope="col">{t("catalog.itemTable.column.netto")}</th>
+                      <th scope="col">{t("catalog.import.result.column")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rejectedRows.map((row) => (
+                      <tr key={row.lineNumber}>
+                        <td data-label={t("catalog.import.line")}>{row.lineNumber}</td>
+                        <td data-label={t("catalog.itemTable.column.articleNumber")} className="number-text">{row.values.articleNumber}</td>
+                        <td data-label={t("catalog.itemTable.column.item")}>{row.values.description}</td>
+                        <td data-label={t("catalog.itemTable.column.ean")} className="number-text">{row.values.ean}</td>
+                        <td data-label={t("catalog.itemTable.column.netto")} className="number-text">{row.values.nettoPrice}</td>
+                        <td data-label={t("catalog.import.result.column")}>
                           <div className="row-errors">
                             <span className="result-label result-label--invalid">{t("catalog.import.result.rejected")}</span>
                             {row.errors.length > 0 && <ul>{(row.reasonLocale !== locale
                               ? [t("catalog.import.reasonLocaleChanged")]
                               : row.errors).map((message, index) => <li key={index}>{message}</li>)}</ul>}
                           </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <div className="confirm-dialog__actions">
               <Button type="button" variant="secondary" onClick={dismissPreview} disabled={pending}>
                 {t("catalog.import.cancel")}

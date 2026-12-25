@@ -39,7 +39,7 @@ function setup() {
 describe("ImportPanel", () => {
   beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
 
-  it("opens the file picker directly and previews every row before submitting only valid rows", async () => {
+  it("opens the file picker directly, lists only rejected rows, and submits only ready rows", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow] }))
       .mockResolvedValueOnce(jsonResponse({ acceptedCount: 1, rejectedCount: 0, rows: [validRow] }));
@@ -61,7 +61,7 @@ describe("ImportPanel", () => {
     expect(within(dialog).getByRole("heading")).toHaveFocus();
     expect(within(dialog).getByText("2 rows checked, 1 ready")).toBeInTheDocument();
     const table = within(dialog).getByRole("table");
-    expect(within(table).getByRole("row", { name: /picture book/i })).toHaveTextContent("0007");
+    expect(within(dialog).queryByText(validRow.values.description)).not.toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /puzzle/i })).toHaveTextContent(rejectedRow.reason);
     expect(fetch).toHaveBeenCalledTimes(1);
     const [previewUrl, previewRequest] = vi.mocked(fetch).mock.calls[0];
@@ -117,7 +117,7 @@ describe("ImportPanel", () => {
     expect(trigger).toBeEnabled();
   });
 
-  it("keeps every row and shows both stages' reasons when the server imports none", async () => {
+  it("shows rejected rows from both stages when the server imports none", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow] }))
       .mockResolvedValueOnce(jsonResponse({ acceptedCount: 0, rejectedCount: 1, rows: [conflictRow] }));
@@ -144,6 +144,8 @@ describe("ImportPanel", () => {
     const { onImportResult, user, picker } = setup();
     await user.upload(picker, new File([supplierData], "items.csv"));
     const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("1 rows checked, 1 ready");
+    expect(within(dialog).queryByRole("table")).not.toBeInTheDocument();
     await user.dblClick(within(dialog).getByRole("button", { name: "Import items" }));
 
     expect(within(dialog).getByRole("button", { name: "Importing…" })).toBeDisabled();
@@ -154,7 +156,7 @@ describe("ImportPanel", () => {
 
     rejectCommit(new Error("network error"));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("The service could not be reached. Check your connection and try again.");
-    expect(within(dialog).getByRole("row", { name: /picture book/i })).toHaveTextContent("Ready");
+    expect(within(dialog).queryByRole("table")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Import items" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(onImportResult).toHaveBeenLastCalledWith({ imported: 1, rejected: 0 });
