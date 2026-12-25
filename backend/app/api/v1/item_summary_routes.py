@@ -26,20 +26,19 @@ def list_session_items(session_id: uuid.UUID, db: Session = Depends(get_db)):
 
 
 @router.post(
-    "/sessions/{session_id}/items/{catalog_item_id}/corrections",
+    "/sessions/{session_id}/items/corrections",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_csrf)],
 )
 def submit_count_correction(
     session_id: uuid.UUID,
-    catalog_item_id: uuid.UUID,
     request: CountCorrectionSubmission,
     db: Session = Depends(get_db),
 ) -> Response:
     correct_item_count(
         db,
         session_id=session_id,
-        catalog_item_id=catalog_item_id,
+        item=(request.company_name, request.article_number, request.ean),
         request_id=request.request_id,
         quantity=request.quantity,
     )

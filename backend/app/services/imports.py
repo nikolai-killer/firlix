@@ -6,12 +6,7 @@ from app.core.errors import AppError
 from app.core.localization import translate
 from app.models import CatalogItem
 from app.schemas.catalog_import import ImportCommitRow, ImportPreviewRow
-from app.services.catalog import (
-    _assert_item_unique,
-    _validate_item_values,
-    get_company,
-    new_catalog_item,
-)
+from app.services.catalog import _assert_item_unique, _validate_item_values, get_company
 
 
 def _row_values(row: ImportCommitRow) -> dict[str, str]:
@@ -88,14 +83,13 @@ def commit_import(
                 continue
 
             if existing is None:
-                new_catalog_item(
-                    db,
+                db.add(CatalogItem(
                     company_id=company_id,
                     article_number=row.article_number,
                     description=row.description,
                     ean=row.ean,
                     netto_price=row.netto_price,
-                )
+                ))
             else:
                 existing.description = row.description
                 existing.ean = row.ean

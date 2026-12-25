@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import type { InventorySession, ItemSummaryRecord, ScanRecord } from "../../api/types";
+import { itemSummaryKey } from "../../api/types";
 import { Button } from "../../components/Button";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
@@ -78,7 +79,7 @@ export function ScanWorkspace({ session, csrfToken, onReview }: ScanWorkspacePro
   async function handleScanRecord(record: ScanRecord, itemSummary?: ItemSummaryRecord) {
     setRecords((current) => [record, ...current.filter((existing) => existing.id !== record.id)]);
     if (itemSummary) {
-      setItems((current) => [itemSummary, ...current.filter((item) => item.id !== itemSummary.id)]);
+      setItems((current) => [itemSummary, ...current.filter((item) => itemSummaryKey(item) !== itemSummaryKey(itemSummary))]);
     } else if (record.status === "matched") {
       await readSessionItems(session.id).then(setItems).catch(() => undefined);
     }

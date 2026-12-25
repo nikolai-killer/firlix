@@ -48,7 +48,7 @@ def test_resolves_exact_trimmed_ean_with_leading_zeroes_and_rounds_half_up(db_se
     assert result is not None
     assert result.record.status == "matched"
     assert result.record.scanned_ean == "0000000006042"
-    assert result.record.catalog_item_id == item.id
+    assert result.record.description_at_scan == item.description
     assert result.record.company_name_at_scan == "Preferred supplier"
     assert result.record.article_number_at_scan == "0007"
     assert result.record.ean_at_scan == "0000000006042"
@@ -96,7 +96,7 @@ def test_lower_priority_company_wins_scan_matching_and_priorities_snapshot_to_re
     assert result is not None
     assert result.record.status == "matched"
     assert result.record.scanned_ean == "0000000006042"
-    assert result.record.catalog_item_id == winner_item.id
+    assert result.record.description_at_scan == winner_item.description
     assert result.record.company_name_at_scan == "Preferred supplier"
     assert result.record.article_number_at_scan == "0007"
     assert result.record.ean_at_scan == "0000000006042"
@@ -104,7 +104,6 @@ def test_lower_priority_company_wins_scan_matching_and_priorities_snapshot_to_re
     assert result.record.discount_percent_at_scan == Decimal("50.00")
     assert result.record.unit_price_at_scan == Decimal("0.01")
     assert result.item_summary is not None
-    assert result.item_summary.catalog_item_id == winner_item.id
     assert result.item_summary.unit_price == "0.01"
     assert result.item_summary.summed_price == "0.01"
 
@@ -119,7 +118,6 @@ def test_lower_priority_company_wins_scan_matching_and_priorities_snapshot_to_re
     )
 
     assert second_result is not None
-    assert second_result.record.catalog_item_id == higher_priority.items[0].id
     assert second_result.record.company_name_at_scan == "Later supplier"
     assert second_result.record.article_number_at_scan == "A-2"
     assert second_result.record.ean_at_scan == "0000000006042"
@@ -129,7 +127,10 @@ def test_lower_priority_company_wins_scan_matching_and_priorities_snapshot_to_re
 
     summaries = get_item_summaries(db_session, inventory_session.id)
     assert len(summaries) == 2
-    assert {summary.catalog_item_id for summary in summaries} == {winner_item.id, higher_priority.items[0].id}
+    assert {summary.item_key for summary in summaries} == {
+        (winner.name, winner_item.article_number, winner_item.ean),
+        (higher_priority.name, "A-2", "0000000006042"),
+    }
 
 
 def test_absent_ean_is_persisted_as_not_found_without_numeric_coercion(db_session) -> None:
@@ -148,7 +149,7 @@ def test_absent_ean_is_persisted_as_not_found_without_numeric_coercion(db_sessio
     assert result is not None
     assert result.record.status == "not_found"
     assert result.record.scanned_ean == "06123"
-    assert result.record.catalog_item_id is None
+    assert result.record.article_number_at_scan is None
     assert result.record.unit_price_at_scan is None
     assert result.item_summary is None
 
@@ -207,7 +208,7 @@ def test_scan_moves_session_to_front_of_recent_session_list(db_session) -> None:
     assert sessions[0].updated_at == result.record.scanned_at
 
 
-def test_changed_catalog_values_keep_event_snapshots_and_summary_varies(db_session) -> None:
+def test_supplier_rename_starts_a_separate_group_without_changing_existing_scans(db_session) -> None:
     inventory_session = make_inventory_session(db_session)
     company = make_company(
         db_session,
@@ -246,14 +247,10 @@ def test_changed_catalog_values_keep_event_snapshots_and_summary_varies(db_sessi
     assert second is not None
 
     summaries = get_item_summaries(db_session, inventory_session.id)
-    assert len(summaries) == 1
-    summary = summaries[0]
-    assert summary.catalog_item_id == item.id
-    assert summary.company_name == "Renamed supplier"
-    assert summary.description == "Renamed in catalog"
-    assert summary.count == 2
-    assert summary.unit_price == "Varies"
-    assert summary.summed_price == "29.00"
+    assert [(row.company_name, row.description, row.count, row.summed_price) for row in summaries] == [
+        ("Renamed supplier", "Renamed in catalog", 1, "20.00"),
+        ("Snapshot supplier", "Snapshot item", 1, "9.00"),
+    ]
     assert first.record.company_name_at_scan == "Snapshot supplier"
     assert first.record.description_at_scan == "Snapshot item"
     assert first.record.netto_price_at_scan == Decimal("10.00")

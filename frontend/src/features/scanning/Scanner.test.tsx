@@ -20,7 +20,6 @@ const matched = (ean: string, requestId: string) => ({
     status: "matched",
   },
   itemSummary: {
-    id: "item-1",
     companyName: "North Star Books",
     articleNumber: "0042",
     description: "A small atlas",

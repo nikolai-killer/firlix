@@ -63,7 +63,6 @@ def make_scan(
         scanned_ean=ean,
         status=status,
         units=1 if status == "matched" else 0,
-        catalog_item_id=item.id if item else None,
         company_name_at_scan=item.company.name if item else None,
         article_number_at_scan=item.article_number if item else None,
         description_at_scan=item.description if item else None,

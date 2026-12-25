@@ -80,7 +80,11 @@ def test_scan_submission_is_idempotent_and_returns_snapshots_and_summary(
     assert body["record"]["nettoPrice"] == "10.00"
     assert body["record"]["discountPercent"] == "10.00"
     assert body["record"]["unitPrice"] == "9.00"
-    assert body["itemSummary"]["catalogItemId"]
+    assert "catalogItemId" not in body["record"]
+    assert "catalogItemId" not in body["itemSummary"]
+    assert (body["itemSummary"]["companyName"], body["itemSummary"]["articleNumber"], body["itemSummary"]["ean"]) == (
+        company.name, "0007", "0000006042",
+    )
     assert body["itemSummary"]["count"] == 1
     assert body["itemSummary"]["summedPrice"] == "9.00"
     assert retry.status_code == 200

@@ -4,33 +4,28 @@ import csv
 import io
 import re
 from codecs import BOM_UTF16_BE, BOM_UTF16_LE
-from collections import defaultdict
-from dataclasses import dataclass
-from itertools import batched, product
+from dataclasses import dataclass, replace
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.localization import translate
-from app.models import CatalogItem, Company, ImportedStartingCount
+from app.models import ImportedStartingCount
 from app.schemas.sessions import SessionResponse
-from app.services.session_export import CSV_HEADERS, CSV_TOTAL_LABEL, unescape_csv_text
-from app.services.session_summaries import VARIABLE_UNIT_PRICE
+from app.services.session_export import CSV_HEADERS, CSV_TOTAL_LABEL, REVERSIBLE_CSV_HEADER, unescape_csv_text
+from app.services.session_summaries import ItemKey, VARIABLE_UNIT_PRICE
 from app.services.sessions import add_inventory_session, get_inventory_session
 
 MAX_SESSION_CSV_BYTES = 5 * 1024 * 1024
+_MAX_BIGINT = 2**63 - 1
 _MONEY = re.compile(r"[0-9]{1,25}(?:[.,][0-9]{1,2})?")
-_QUANTITY = re.compile(r"[0-9]{1,10}")
+_QUANTITY = re.compile(r"[0-9]{1,19}")
 _FOOTER_PREFIX = ["", "", "", "", "", CSV_TOTAL_LABEL]
 
 
 @dataclass(frozen=True)
 class _CsvItem:
-    line: int
-    supplier: str
-    ean: str
-    article: str
+    item: ItemKey
     description: str
     unit_cents: int | None
     quantity: int
@@ -41,16 +36,15 @@ def import_session_csv(db: Session, name: str, content: bytes) -> SessionRespons
     rows = _parse_export(content)
     with db.begin():
         inventory_session = add_inventory_session(db, name)
-        matches = _match_catalog(db, rows)
         db.flush()
-        for row, (item, supplier) in zip(rows, matches, strict=True):
+        for row in rows:
+            company_name, article_number, ean = row.item
             db.add(ImportedStartingCount(
                 session_id=inventory_session.id,
-                catalog_item_id=item.inventory_item_id,
-                company_name=supplier.name,
-                article_number=item.article_number,
-                ean=item.ean,
-                description=(row.description if row.description == item.description else unescape_csv_text(row.description)),
+                company_name=company_name,
+                article_number=article_number,
+                ean=ean,
+                description=row.description,
                 quantity=row.quantity,
                 unit_price_cents=row.unit_cents,
                 total_price_cents=row.total_cents,
@@ -63,19 +57,22 @@ def _parse_export(content: bytes) -> list[_CsvItem]:
     if len(content) > MAX_SESSION_CSV_BYTES:
         raise _invalid("file_too_large", status=413)
     try:
-        encoding = "utf-16" if content.startswith((BOM_UTF16_LE, BOM_UTF16_BE)) else "utf-8-sig"
+        encoding = "utf-16" if content.startswith((BOM_UTF16_BE, BOM_UTF16_LE)) else "utf-8-sig"
         text = content.decode(encoding)
     except UnicodeError as error:
         raise _invalid("encoding") from error
 
     if not text.strip():
         raise _invalid("empty")
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter=";", strict=True)
+    stream = io.StringIO(text, newline="")
+    reversible = stream.readline().rstrip("\r\n") == REVERSIBLE_CSV_HEADER
+    stream.seek(0)
+    reader = csv.reader(stream, delimiter=";", strict=True)
     line = 1
     try:
         if tuple(next(reader, [])) != CSV_HEADERS:
             raise _invalid("header")
-        rows: list[_CsvItem] = []
+        rows: dict[ItemKey, _CsvItem] = {}
         footer_total: int | None = None
         footer_line = 0
         while True:
@@ -91,7 +88,9 @@ def _parse_export(content: bytes) -> list[_CsvItem]:
                 footer_total = _money_cents(cells[-1], line)
                 footer_line = line
             else:
-                rows.append(_parse_item(cells, line))
+                row = _parse_item(cells, line, reversible=reversible)
+                previous = rows.get(row.item)
+                rows[row.item] = row if previous is None else _combine_rows(previous, row, line)
     except csv.Error as error:
         raise _invalid("row", line) from error
 
@@ -99,25 +98,46 @@ def _parse_export(content: bytes) -> list[_CsvItem]:
         raise _invalid("empty")
     if footer_total is None:
         raise _invalid("footer")
-    if footer_total != sum(row.total_cents for row in rows):
+    if footer_total != sum(row.total_cents for row in rows.values()):
         raise _invalid("total", footer_line)
-    return rows
+    return list(rows.values())
 
 
-def _parse_item(cells: list[str], line: int) -> _CsvItem:
-    supplier, ean, article, description, price, count, total = cells
-    if any(not unescape_csv_text(value).strip() or "\x00" in value for value in cells[:4]):
+def _parse_item(cells: list[str], line: int, *, reversible: bool) -> _CsvItem:
+    supplier, ean, article, description = (unescape_csv_text(value, reversible=reversible) for value in cells[:4])
+    if any(not value.strip() for value in (supplier, ean, article)) or any(
+        "\x00" in value for value in (supplier, ean, article, description)
+    ):
         raise _invalid("row", line)
+    if len(supplier) > 200 or len(article) > 160 or len(ean) > 64:
+        raise _invalid("row", line)
+
+    price, count, total = cells[4:]
     quantity = int(count.strip()) if _QUANTITY.fullmatch(count.strip()) else 0
-    if not 1 <= quantity <= 2**31 - 1:
+    if not 1 <= quantity <= _MAX_BIGINT:
         raise _invalid("quantity", line)
     unit_cents = None if price.strip() == VARIABLE_UNIT_PRICE else _money_cents(price, line)
     total_cents = _money_cents(total, line)
-    if total_cents > 2**63 - 1:
+    if total_cents > _MAX_BIGINT:
         raise _invalid("price", line)
     if unit_cents is not None and unit_cents * quantity != total_cents:
         raise _invalid("total", line)
-    return _CsvItem(line, supplier, ean, article, description, unit_cents, quantity, total_cents)
+    return _CsvItem((supplier, article, ean), description, unit_cents, quantity, total_cents)
+
+
+def _combine_rows(first: _CsvItem, other: _CsvItem, line: int) -> _CsvItem:
+    quantity = first.quantity + other.quantity
+    total_cents = first.total_cents + other.total_cents
+    if quantity > _MAX_BIGINT:
+        raise _invalid("quantity", line)
+    if total_cents > _MAX_BIGINT:
+        raise _invalid("price", line)
+    return replace(
+        first,
+        quantity=quantity,
+        total_cents=total_cents,
+        unit_cents=first.unit_cents if first.unit_cents == other.unit_cents else None,
+    )
 
 
 def _money_cents(value: str, line: int) -> int:
@@ -126,37 +146,6 @@ def _money_cents(value: str, line: int) -> int:
         raise _invalid("price", line)
     whole, _, fraction = value.replace(",", ".").partition(".")
     return int(whole) * 100 + int(fraction.ljust(2, "0"))
-
-
-def _csv_text_candidates(value: str) -> tuple[str, ...]:
-    unescaped = unescape_csv_text(value)
-    # A literal apostrophe is allowed too; reject the row if both match.
-    return (value,) if unescaped == value else (value, unescaped)
-
-
-def _match_catalog(db: Session, rows: list[_CsvItem]) -> list[tuple[CatalogItem, Company]]:
-    eans = {ean for row in rows for ean in _csv_text_candidates(row.ean)}
-    catalog = defaultdict(list)
-    for batch in batched(eans, 500):
-        for item, supplier in db.execute(
-            select(CatalogItem, Company).join(Company, CatalogItem.company_id == Company.id)
-            .where(CatalogItem.ean.in_(batch))
-        ):
-            catalog[supplier.name, item.ean, item.article_number].append((item, supplier))
-
-    matches = []
-    seen = set()
-    for row in rows:
-        keys = product(*map(_csv_text_candidates, (row.supplier, row.ean, row.article)))
-        candidates = [match for key in keys for match in catalog.get(key, ())]
-        if len(candidates) != 1:
-            raise _invalid("catalog_match", row.line)
-        match = candidates[0]
-        if match[0].id in seen:
-            raise _invalid("duplicate", row.line)
-        seen.add(match[0].id)
-        matches.append(match)
-    return matches
 
 
 def _invalid(reason: str, line: int | None = None, *, status: int = 422) -> AppError:

@@ -5,12 +5,12 @@ import { ItemSummary } from "./ItemSummary";
 
 const items = [
   {
-    id: "item-z", companyName: "Woodland Press", articleNumber: "B-20",
+    companyName: "Woodland Press", articleNumber: "B-20",
     description: "Zebra picture book", ean: "00020", count: 2,
     unitPrice: "Varies", summedPrice: "11.28",
   },
   {
-    id: "item-a", companyName: "North Star Books", articleNumber: "A-01",
+    companyName: "North Star Books", articleNumber: "A-01",
     description: "Almanac for children", ean: "00001", count: 1,
     unitPrice: "5.64", summedPrice: "5.64",
   },

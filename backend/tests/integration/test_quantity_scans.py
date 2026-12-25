@@ -40,8 +40,9 @@ def workspace(client, db_session, browser_headers):
         assert client.delete(f"{path}/scans/{record['id']}", headers=browser_headers).status_code == 204
 
     def correct(quantity, request_id=None):
-        return client.post(f"{path}/items/{item.id}/corrections", headers=browser_headers, json={
+        return client.post(f"{path}/items/corrections", headers=browser_headers, json={
             "requestId": request_id or str(uuid.uuid4()), "quantity": quantity,
+            "companyName": supplier.name, "articleNumber": item.article_number, "ean": item.ean,
         })
 
     return path, item, scan, submit, read, undo, correct

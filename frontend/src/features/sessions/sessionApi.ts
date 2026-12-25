@@ -3,8 +3,7 @@ import type { InventorySession, ItemSummaryRecord, ScanRecord } from "../../api/
 
 interface SessionListEnvelope { sessions?: InventorySession[] }
 interface ScanListEnvelope { records?: ScanRecord[] }
-interface ItemListEnvelope { items?: ApiItemSummary[] }
-type ApiItemSummary = Omit<ItemSummaryRecord, "id"> & { id?: string; catalogItemId?: string };
+interface ItemListEnvelope { items?: ItemSummaryRecord[] }
 
 function rows<T>(response: unknown, key: string): T[] {
   if (Array.isArray(response)) return response as T[];
@@ -48,19 +47,20 @@ export async function readSessionScans(sessionId: string): Promise<ScanRecord[]>
 }
 
 export async function readSessionItems(sessionId: string): Promise<ItemSummaryRecord[]> {
-  const response = await apiRequest<ApiItemSummary[] | ItemListEnvelope>(`/sessions/${encodeURIComponent(sessionId)}/items`);
-  return rows<ApiItemSummary>(response, "items").map((item) => ({
-    ...item,
-    id: item.id ?? item.catalogItemId ?? "",
-  }));
+  const response = await apiRequest<ItemSummaryRecord[] | ItemListEnvelope>(`/sessions/${encodeURIComponent(sessionId)}/items`);
+  return rows<ItemSummaryRecord>(response, "items");
 }
 
 export function correctItemCount(
-  sessionId: string, itemId: string, quantity: number, requestId: string, csrfToken: string,
+  sessionId: string,
+  { companyName, articleNumber, ean }: Pick<ItemSummaryRecord, "companyName" | "articleNumber" | "ean">,
+  quantity: number,
+  requestId: string,
+  csrfToken: string,
 ): Promise<void> {
-  return apiRequest<void>(`/sessions/${encodeURIComponent(sessionId)}/items/${encodeURIComponent(itemId)}/corrections`, {
+  return apiRequest<void>(`/sessions/${encodeURIComponent(sessionId)}/items/corrections`, {
     method: "POST",
-    body: JSON.stringify({ requestId, quantity }),
+    body: JSON.stringify({ requestId, quantity, companyName, articleNumber, ean }),
   }, csrfToken);
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
-import type { InventorySession, ItemSummaryRecord } from "../../api/types";
+import { itemSummaryKey, type InventorySession, type ItemSummaryRecord } from "../../api/types";
 import { Button } from "../../components/Button";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
@@ -186,7 +186,7 @@ export function SessionReview({ session, csrfToken, onContinue, onDeleted }: Ses
       {correctionItem && (
         <CountCorrectionDialog
           item={correctionItem}
-          available={countedScanUnits(items.find((item) => item.id === correctionItem.id))}
+          available={countedScanUnits(items.find((item) => itemSummaryKey(item) === itemSummaryKey(correctionItem)))}
           sessionId={session.id}
           csrfToken={csrfToken}
           onRefresh={async () => setReview(await loadReview(session.id))}

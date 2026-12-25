@@ -88,7 +88,7 @@ export function CountCorrectionDialog({ item, available, sessionId, csrfToken, o
         : { type: "retry", quantity: amount, requestId: createRequestId() };
       setPhase(attempt);
       try {
-        await correctItemCount(sessionId, item.id, attempt.quantity, attempt.requestId, csrfToken);
+        await correctItemCount(sessionId, item, attempt.quantity, attempt.requestId, csrfToken);
       } catch (reason) {
         if (reason instanceof ApiError && reason.code === "count_correction_stale") {
           await refresh("stale");

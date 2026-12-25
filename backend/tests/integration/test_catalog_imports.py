@@ -390,7 +390,7 @@ def test_removing_a_suppliers_catalog_keeps_inventory_history(
 
 
 @pytest.mark.parametrize("clear_catalog", [False, True], ids=["single-delete", "clear-items"])
-def test_supplier_reimport_continues_inventory_counts(
+def test_reintroduced_items_group_by_snapshot_data_not_catalog_identity(
     catalog_api, browser_headers, db_session, clear_catalog,
 ):
     api = catalog_api
@@ -434,7 +434,10 @@ def test_supplier_reimport_continues_inventory_counts(
     assert api.get(f"{session_url}/scans", headers=headers).json() == history
     assert api.get(f"{session_url}/export.csv", headers=headers).content == export
     assert api.get(f"{imported_url}/export.csv", headers=headers).content == export
-    assert import_session(export).status_code == 422
+    restored_without_catalog = import_session(export)
+    assert restored_without_catalog.status_code == 201, restored_without_catalog.text
+    empty_catalog_session = f"/api/v1/sessions/{restored_without_catalog.json()['id']}"
+    assert api.get(f"{empty_catalog_session}/export.csv", headers=headers).content == export
 
     retried = api.post(f"{session_url}/scans", headers=headers, json={
         "requestId": first["requestId"], "ean": item.ean, "scannerId": scanner_id,
@@ -457,7 +460,8 @@ def test_supplier_reimport_continues_inventory_counts(
 
     for url in (session_url, imported_url):
         continued = scan(item.ean, url=url)
-        assert continued["itemSummary"]["catalogItemId"] == str(item.id)
+        assert continued["itemSummary"]["articleNumber"] == item.article_number
+        assert "catalogItemId" not in continued["itemSummary"]
         [row] = api.get(f"{url}/items", headers=headers).json()
         assert (row["count"], row["unitPrice"], row["summedPrice"]) == (6, "Varies", "13.00")
         assert row["description"] == "Updated description"
@@ -469,8 +473,10 @@ def test_supplier_reimport_continues_inventory_counts(
     assert continued["itemSummary"]["count"] == 7
     assert continued["itemSummary"]["summedPrice"] == "16.00"
 
-    corrected = api.post(f"{session_url}/items/{item.id}/corrections", headers=headers, json={
+    assert api.delete(catalog_url, headers=headers).status_code == 204
+    corrected = api.post(f"{session_url}/items/corrections", headers=headers, json={
         "requestId": str(uuid.uuid4()), "quantity": 2,
+        "companyName": supplier.name, "articleNumber": item.article_number, "ean": item.ean,
     })
     assert corrected.status_code == 204, corrected.text
     [row] = api.get(f"{session_url}/items", headers=headers).json()

@@ -26,6 +26,9 @@ CSV_HEADERS = (
     "Anzahl",
     "Gesamtpreis",
 )
+# Quote only the header to distinguish reversible exports from the legacy writer.
+# The parsed column names, separator and Excel safety convention stay the same.
+REVERSIBLE_CSV_HEADER = ";".join(f'"{column}"' for column in CSV_HEADERS)
 CSV_TOTAL_LABEL = "Gesamtpreis:"
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _BERLIN = ZoneInfo("Europe/Berlin")
@@ -51,7 +54,7 @@ def export_session_csv(db: Session, session_id: uuid.UUID) -> SessionCsvExport:
     summaries = get_item_summaries(db, session_id)
     output = io.StringIO(newline="")
     writer = csv.writer(output, delimiter=";", lineterminator="\r\n")
-    writer.writerow(CSV_HEADERS)
+    output.write(f"{REVERSIBLE_CSV_HEADER}\r\n")
     total_price = Decimal("0.00")
     for summary in summaries:
         total_price += Decimal(summary.summed_price)
@@ -90,13 +93,16 @@ def _portable_filename(name: str, suffix: str) -> str:
     return (stem or "inventory-session") + suffix
 
 
-def unescape_csv_text(value: str) -> str:
-    if value.startswith("'") and value[1:].startswith(_FORMULA_PREFIXES):
-        return value[1:]
+def unescape_csv_text(value: str, *, reversible: bool) -> str:
+    if value.startswith("'"):
+        tail = value.lstrip("'") if reversible else value[1:]
+        if tail.startswith(_FORMULA_PREFIXES):
+            return value[1:]
     return value
 
 
 def _escape_formula_text(value: str) -> str:
-    if value.startswith(_FORMULA_PREFIXES):
+    # Add one apostrophe to any run already followed by a formula prefix.
+    if value.lstrip("'").startswith(_FORMULA_PREFIXES):
         return "'" + value
     return value

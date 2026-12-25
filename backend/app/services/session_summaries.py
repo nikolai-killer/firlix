@@ -15,6 +15,8 @@ from app.models import ImportedStartingCount, InventorySession, ScanRecord
 
 _CENT = Decimal("0.01")
 VARIABLE_UNIT_PRICE = "Varies"
+# Recorded Supplier name, article number and EAN; not a stored identifier.
+type ItemKey = tuple[str, str, str]
 
 
 def format_money(value: Decimal) -> str:
@@ -23,7 +25,6 @@ def format_money(value: Decimal) -> str:
 
 @dataclass(frozen=True)
 class ItemSummary:
-    catalog_item_id: uuid.UUID
     company_name: str
     article_number: str
     description: str
@@ -34,6 +35,16 @@ class ItemSummary:
     latest_scan_at: datetime | None
     imported_count: int = 0
 
+    @property
+    def item_key(self) -> ItemKey:
+        return self.company_name, self.article_number, self.ean
+
+
+def matched_item_key(scan: ScanRecord) -> ItemKey:
+    company_name, article_number, ean = scan.company_name_at_scan, scan.article_number_at_scan, scan.ean_at_scan
+    assert company_name is not None and article_number is not None and ean is not None
+    return company_name, article_number, ean
+
 
 def get_item_summaries(db: Session, session_id: uuid.UUID) -> list[ItemSummary]:
     """Aggregate imported starting counts and matched scans using their frozen values."""
@@ -43,35 +54,28 @@ def get_item_summaries(db: Session, session_id: uuid.UUID) -> list[ItemSummary]:
 
     matched_scans = db.scalars(
         select(ScanRecord)
-        .where(
-            ScanRecord.session_id == session_id,
-            ScanRecord.status == "matched",
-            ScanRecord.catalog_item_id.is_not(None),
-        )
+        .where(ScanRecord.session_id == session_id, ScanRecord.status == "matched")
         .options(selectinload(ScanRecord.quantity_scans))
         .order_by(ScanRecord.scanned_at.desc(), ScanRecord.id.desc())
     ).all()
-    groups: dict[uuid.UUID, list[ScanRecord]] = defaultdict(list)
+    groups: dict[ItemKey, list[ScanRecord]] = defaultdict(list)
     for scan in matched_scans:
-        groups[scan.catalog_item_id].append(scan)
+        groups[matched_item_key(scan)].append(scan)
 
     starting_counts = {
-        row.catalog_item_id: row for row in db.scalars(
+        (row.company_name, row.article_number, row.ean): row for row in db.scalars(
             select(ImportedStartingCount).where(ImportedStartingCount.session_id == session_id)
         )
     }
     summaries = [
-        _summarize_item(item_id, groups.get(item_id, []), starting_counts.get(item_id))
-        for item_id in groups.keys() | starting_counts.keys()
+        _summarize_item(item, groups.get(item, []), starting_counts.get(item))
+        for item in groups.keys() | starting_counts.keys()
     ]
-    return sorted(
-        summaries,
-        key=lambda summary: (summary.description.casefold(), summary.description, str(summary.catalog_item_id)),
-    )
+    return sorted(summaries, key=lambda summary: (summary.description.casefold(), summary.description, summary.item_key))
 
 
 def _summarize_item(
-    item_id: uuid.UUID, scans: list[ScanRecord], starting: ImportedStartingCount | None,
+    item: ItemKey, scans: list[ScanRecord], starting: ImportedStartingCount | None,
 ) -> ItemSummary:
     prices = {scan.unit_price_at_scan for scan in scans}
     contributions = [(scan, scan.counted_units) for scan in scans]
@@ -85,19 +89,14 @@ def _summarize_item(
 
     latest = scans[0] if scans else None
     if latest is not None:
-        company_name = latest.company_name_at_scan or ""
-        article_number = latest.article_number_at_scan or ""
         description = latest.description_at_scan or ""
-        ean = latest.ean_at_scan or ""
     else:
         assert starting is not None
-        company_name, article_number, description, ean = (
-            starting.company_name, starting.article_number, starting.description, starting.ean,
-        )
+        description = starting.description
 
     imported_count = starting.quantity if starting is not None else 0
+    company_name, article_number, ean = item
     return ItemSummary(
-        catalog_item_id=item_id,
         company_name=company_name,
         article_number=article_number,
         description=description,

@@ -49,11 +49,11 @@ function mockSessionReviewApi({
 }
 
 const item = {
-  catalogItemId: "item-a", companyName: "North Star Books", articleNumber: "0042", description: "Small atlas",
+  companyName: "North Star Books", articleNumber: "0042", description: "Small atlas",
   ean: "000123", unitPrice: "5.00",
 };
 
-type CorrectionRequest = { requestId: string; quantity: number };
+type CorrectionRequest = { requestId: string; quantity: number; companyName: string; articleNumber: string; ean: string };
 
 function mockCountCorrectionApi(initialCount: number, correct: (request: CorrectionRequest, update: (count: number) => void) => Response) {
   let count = initialCount;
@@ -67,7 +67,7 @@ function mockCountCorrectionApi(initialCount: number, correct: (request: Correct
         { id: "unmatched", ean: "000999", status: "not_found", scannedAt: "2026-12-19T08:10:00Z" },
       ]);
       case "/items": return jsonResponse(count ? [{ ...item, count, summedPrice: (5 * count).toFixed(2) }] : []);
-      case "/items/item-a/corrections": {
+      case "/items/corrections": {
         expect(init?.method).toBe("POST");
         expect(new Headers(init?.headers).get("X-CSRF-Token")).toBe("csrf");
         const request = JSON.parse(String(init?.body)) as CorrectionRequest;
@@ -117,8 +117,8 @@ describe("SessionReview", () => {
       ],
       // Deliberately return reverse alphabetical order to verify the review view sorts it.
       items: [
-        { id: "item-z", companyName: "Toy House", articleNumber: "0099", description: "Zebra puzzle", ean: "000999", count: 1, unitPrice: "8.50", summedPrice: "8.50" },
-        { id: "item-a", companyName: "North Star Books", articleNumber: "0042", description: "Small atlas", ean: "000123", count: 1, unitPrice: "5.64", summedPrice: "5.64" },
+        { companyName: "Toy House", articleNumber: "0099", description: "Zebra puzzle", ean: "000999", count: 1, unitPrice: "8.50", summedPrice: "8.50" },
+        { companyName: "North Star Books", articleNumber: "0042", description: "Small atlas", ean: "000123", count: 1, unitPrice: "5.64", summedPrice: "5.64" },
       ],
     });
     const user = userEvent.setup();
@@ -351,7 +351,7 @@ describe("SessionReview", () => {
     expect(metrics.getByText("Articles per minute").nextElementSibling).toHaveTextContent("—");
     expect(metrics.queryByRole("figure", { name: "Scan timeline" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: session.name })).toHaveFocus();
-    expect(requests).toEqual([{ quantity: 2, requestId: expect.any(String) }]);
+    expect(requests).toEqual([{ quantity: 2, requestId: expect.any(String), companyName: "North Star Books", articleNumber: "0042", ean: "000123" }]);
   });
 
   it("refreshes a stale count and requires a new valid confirmation", async () => {

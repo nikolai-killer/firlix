@@ -69,7 +69,7 @@ describe("AuthenticatedApp", () => {
       if (pathname === "/api/v1/sessions/restored") return jsonResponse(restored);
       if (pathname === "/api/v1/sessions/restored/scans") return jsonResponse([]);
       if (pathname === "/api/v1/sessions/restored/items") return jsonResponse([{
-        catalogItemId: "item-1", companyName: "Supplier", articleNumber: "A1", description: "Imported toy",
+        companyName: "Supplier", articleNumber: "A1", description: "Imported toy",
         ean: "00042", count: 12, importedCount: 12, unitPrice: "2.50", summedPrice: "30.00",
       }]);
       return defaultFetch(input, init);

@@ -95,8 +95,11 @@ def test_scans_can_be_undone_or_corrected_without_reducing_imported_starting_cou
 
     def correct(quantity):
         return private_api.post(
-            f"{url}/items/{item.id}/corrections",
-            json={"requestId": str(uuid.uuid4()), "quantity": quantity},
+            f"{url}/items/corrections",
+            json={
+                "requestId": str(uuid.uuid4()), "quantity": quantity,
+                "companyName": supplier.name, "articleNumber": item.article_number, "ean": item.ean,
+            },
             headers=browser_headers,
         )
 
@@ -107,10 +110,7 @@ def test_scans_can_be_undone_or_corrected_without_reducing_imported_starting_cou
     assert private_api.get(f"{url}/scans", headers=browser_headers).json() == []
 
 
-def test_edited_csv_can_keep_a_variable_price_for_a_single_remaining_unit(private_api, db_session, browser_headers):
-    supplier = make_company(db_session, name="Supplier")
-    make_catalog_item(db_session, supplier, article_number="A1", ean="00042")
-    db_session.commit()
+def test_edited_csv_can_keep_a_variable_price_for_a_single_remaining_unit(private_api, browser_headers):
     csv = (
         "Firma;EAN-Nummer;Artikel-Nr;Bezeichnung;Preis;Anzahl;Gesamtpreis\r\n"
         "Supplier;00042;A1;Toy;Varies;1;2.50\r\n;;;;;Gesamtpreis:;2.50\r\n"
@@ -121,7 +121,7 @@ def test_edited_csv_can_keep_a_variable_price_for_a_single_remaining_unit(privat
     assert imported.status_code == 201, imported.text
     session_id = imported.json()["id"]
     export = private_api.get(f"/api/v1/sessions/{session_id}/export.csv", headers=browser_headers)
-    assert export.content == csv
+    assert b"Supplier;00042;A1;Toy;Varies;1;2.50\r\n" in export.content
 
 
 def test_imported_starting_counts_survive_later_catalog_deletion(private_api, db_session, browser_headers):
@@ -136,13 +136,44 @@ def test_imported_starting_counts_survive_later_catalog_deletion(private_api, db
     imported = _import(private_api, browser_headers, csv)
     assert imported.status_code == 201, imported.text
     session_id = imported.json()["id"]
+    url = f"/api/v1/sessions/{session_id}/export.csv"
+    before = private_api.get(url, headers=browser_headers).content
 
     deleted = private_api.delete(f"/api/v1/items/{item.id}", headers=browser_headers)
     assert deleted.status_code == 204, deleted.text
 
-    export = private_api.get(f"/api/v1/sessions/{session_id}/export.csv", headers=browser_headers)
-    assert export.content == csv
-    assert _import(private_api, browser_headers, csv).status_code == 422
+    assert private_api.get(url, headers=browser_headers).content == before
+    assert _import(private_api, browser_headers, csv).status_code == 201
+
+
+def test_legacy_csv_combines_duplicate_rows_without_needing_the_catalog(private_api, browser_headers):
+    csv = (
+        "Firma;EAN-Nummer;Artikel-Nr;Bezeichnung;Preis;Anzahl;Gesamtpreis\n"
+        "'=Supplier;00042;A1;Original;2.50;2;5.00\n"
+        "'=Supplier;00042;A1;Renamed;3.00;1;3.00\n"
+        ";;;;;Gesamtpreis:;8.00\n"
+    ).encode()
+    imported = _import(private_api, browser_headers, csv)
+    assert imported.status_code == 201, imported.text
+    [row] = private_api.get(f"/api/v1/sessions/{imported.json()['id']}/items", headers=browser_headers).json()
+    assert (row["companyName"], row["ean"], row["description"]) == ("=Supplier", "00042", "Original")
+    assert (row["count"], row["unitPrice"], row["summedPrice"]) == (3, "Varies", "8.00")
+
+
+@pytest.mark.parametrize("article", ["=ABC", "'=ABC", "''=ABC", "'ABC"])
+def test_export_round_trips_literal_apostrophes_without_catalog(private_api, db_session, browser_headers, article):
+    original = make_inventory_session(db_session)
+    supplier = make_company(db_session, name="Supplier")
+    item = make_catalog_item(db_session, supplier, article_number=article, ean="06042")
+    db_session.commit()
+    _scan(private_api, browser_headers, original.id, item.ean)
+    export = private_api.get(f"/api/v1/sessions/{original.id}/export.csv", headers=browser_headers)
+    assert private_api.delete(f"/api/v1/companies/{supplier.id}", headers=browser_headers).status_code == 204
+
+    imported = _import(private_api, browser_headers, export.content)
+    assert imported.status_code == 201, imported.text
+    [row] = private_api.get(f"/api/v1/sessions/{imported.json()['id']}/items", headers=browser_headers).json()
+    assert row["articleNumber"] == article
 
 
 def test_blank_csv_explains_that_there_are_no_items_to_import(private_api, browser_headers):
@@ -167,9 +198,8 @@ def test_oversized_utf16_csv_reports_the_file_limit_before_decoding(private_api,
         ("", "0.00", "Create a new session instead"),
         ("Supplier;00042;A1;Toy;2.50;4;7.50\n", "7.50", "Line 2: The total price"),
         ("Supplier;00042;A1;Toy;2.50;4;10.00\n", "7.50", "Line 3: The total price"),
-        ("Supplier;00042;A1;Toy;2.50;4;10.00\nSupplier;00043;A2;Missing;1;1;1\n", "11.00", "Line 3: The supplier"),
-        ("Supplier;42;A1;Toy;2.50;4;10.00\n", "10.00", "Line 2: The supplier"),
-        ("Supplier;00042;A1;Toy;1;1;1\nSupplier;00042;A1;Toy;1;1;1\n", "2.00", "Line 3: This catalog item"),
+        ("Supplier;;A1;Toy;2.50;4;10.00\n", "10.00", "Line 2: The CSV row"),
+        ("Supplier;00042;A1;Toy;0;9223372036854775807;0\nSupplier;00042;A1;Toy;0;1;0\n", "0", "Line 3: The quantity"),
         ("Supplier;00042;A1;Toy;1;NaN;1\n", "1.00", "Line 2: The quantity"),
     ],
 )

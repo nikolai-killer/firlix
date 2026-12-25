@@ -21,6 +21,9 @@ class CountCorrectionSubmission(BaseModel):
 
     request_id: uuid.UUID = Field(alias="requestId")
     quantity: int = Field(strict=True, ge=1, le=2**63 - 1)
+    company_name: str = Field(alias="companyName", min_length=1, max_length=200)
+    article_number: str = Field(alias="articleNumber", min_length=1, max_length=160)
+    ean: str = Field(min_length=1, max_length=64)
 
 
 class ScanRecordResponse(BaseModel):
@@ -57,7 +60,6 @@ class ScanRecordResponse(BaseModel):
 class ItemSummaryResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    catalog_item_id: uuid.UUID = Field(alias="catalogItemId")
     company_name: str = Field(alias="companyName")
     article_number: str = Field(alias="articleNumber")
     description: str

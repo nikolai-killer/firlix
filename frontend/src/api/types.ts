@@ -15,7 +15,6 @@ export type ScanStatus = "matched" | "not_found" | "ambiguous"
   | "quantity_set" | "quantity_added" | "quantity_zero" | "quantity_no_item";
 
 export interface ItemSummaryRecord {
-  id: string;
   companyName: string;
   articleNumber: string;
   description: string;
@@ -25,6 +24,10 @@ export interface ItemSummaryRecord {
   summedPrice: string;
   latestScanAt?: string | null;
   importedCount?: number;
+}
+
+export function itemSummaryKey(item: Pick<ItemSummaryRecord, "companyName" | "articleNumber" | "ean">): string {
+  return JSON.stringify([item.companyName, item.articleNumber, item.ean]);
 }
 
 export interface ScanRecord {

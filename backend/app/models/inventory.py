@@ -27,7 +27,12 @@ class ScanRecord(Base):
             "'quantity_zero', 'quantity_no_item')", name="ck_scan_status",
         ),
         CheckConstraint("length(trim(scanned_ean)) > 0", name="ck_scan_ean_nonblank"),
-        CheckConstraint("(status = 'matched' AND catalog_item_id IS NOT NULL AND unit_price_at_scan IS NOT NULL) OR (status <> 'matched' AND catalog_item_id IS NULL AND unit_price_at_scan IS NULL)", name="ck_scan_match_snapshot"),
+        CheckConstraint(
+            "(status = 'matched' AND company_name_at_scan IS NOT NULL AND article_number_at_scan IS NOT NULL "
+            "AND ean_at_scan IS NOT NULL AND unit_price_at_scan IS NOT NULL) OR "
+            "(status <> 'matched' AND unit_price_at_scan IS NULL)",
+            name="ck_scan_match_snapshot",
+        ),
         CheckConstraint(
             "(status = 'matched' AND units = 1 AND quantity_target_id IS NULL AND quantity_after_scan IS NULL) OR "
             "(status IN ('quantity_set', 'quantity_added') AND units >= 0 AND quantity_target_id IS NOT NULL "
@@ -47,8 +52,6 @@ class ScanRecord(Base):
     scanned_ean: Mapped[str] = mapped_column(String(64), nullable=False)
     scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     status: Mapped[str] = mapped_column(String(16), nullable=False)
-    # Historical grouping ID, independent of the lifetime of the catalog row.
-    catalog_item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     company_name_at_scan: Mapped[str | None] = mapped_column(String(200), nullable=True)
     article_number_at_scan: Mapped[str | None] = mapped_column(String(160), nullable=True)
     description_at_scan: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -79,13 +82,11 @@ class ImportedStartingCount(Base):
     __table_args__ = (CheckConstraint("quantity > 0", name="ck_imported_starting_count_quantity"),)
 
     session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inventory_sessions.id", ondelete="CASCADE"), primary_key=True)
-    # Historical identity: a later catalog deletion must not erase these counts.
-    catalog_item_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-    company_name: Mapped[str] = mapped_column(String(200), nullable=False)
-    article_number: Mapped[str] = mapped_column(String(160), nullable=False)
+    company_name: Mapped[str] = mapped_column(String(200), primary_key=True)
+    article_number: Mapped[str] = mapped_column(String(160), primary_key=True)
+    ean: Mapped[str] = mapped_column(String(64), primary_key=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    ean: Mapped[str] = mapped_column(String(64), nullable=False)
-    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    quantity: Mapped[int] = mapped_column(BigInteger, nullable=False)
     # A missing unit price represents a "Varies" row; only its total is known.
     unit_price_cents: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     total_price_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
@@ -98,8 +99,10 @@ class CountCorrectionRequest(Base):
 
     session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("inventory_sessions.id", ondelete="CASCADE"), primary_key=True)
     request_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
-    # A retry must still work if the catalog item has since been deleted.
-    catalog_item_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    # Legacy receipts have no copied target, but still reserve their request ID.
+    company_name: Mapped[str | None] = mapped_column(String(200))
+    article_number: Mapped[str | None] = mapped_column(String(160))
+    ean: Mapped[str | None] = mapped_column(String(64))
     quantity: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 

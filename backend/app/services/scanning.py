@@ -5,14 +5,14 @@ from datetime import UTC, datetime
 from decimal import Decimal, ROUND_HALF_UP
 import uuid
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, select, tuple_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import AppError
 from app.core.localization import translate
 from app.models import CatalogItem, Company, CountCorrectionRequest, InventorySession, RemovedScanRequest, ScanRecord
-from app.services.session_summaries import ItemSummary, get_item_summaries
+from app.services.session_summaries import ItemKey, ItemSummary, get_item_summaries, matched_item_key
 
 _CENT = Decimal("0.01")
 QUANTITY_BARCODE_LIMIT = 5000
@@ -115,7 +115,6 @@ def _lookup_item(db: Session, scan: ScanRecord) -> None:
     multiplier = Decimal("1") - company.discount_percent / Decimal("100")
     scan.status = "matched"
     scan.units = 1
-    scan.catalog_item_id = item.inventory_item_id
     scan.company_name_at_scan = company.name
     scan.article_number_at_scan = item.article_number
     scan.description_at_scan = item.description
@@ -189,7 +188,7 @@ def correct_item_count(
     db: Session,
     *,
     session_id: uuid.UUID,
-    catalog_item_id: uuid.UUID,
+    item: ItemKey,
     request_id: uuid.UUID,
     quantity: int,
 ) -> None:
@@ -203,7 +202,7 @@ def correct_item_count(
 
             existing = db.get(CountCorrectionRequest, (session_id, request_id))
             if existing is not None:
-                if existing.catalog_item_id != catalog_item_id or existing.quantity != quantity:
+                if (existing.company_name, existing.article_number, existing.ean) != item or existing.quantity != quantity:
                     raise AppError(
                         409,
                         "count_correction_request_conflict",
@@ -213,7 +212,10 @@ def correct_item_count(
 
             scans = db.scalars(
                 _ordered_scans(session_id)
-                .where(ScanRecord.catalog_item_id == catalog_item_id, ScanRecord.status == "matched")
+                .where(
+                    ScanRecord.status == "matched",
+                    tuple_(ScanRecord.company_name_at_scan, ScanRecord.article_number_at_scan, ScanRecord.ean_at_scan) == item,
+                )
                 .options(selectinload(ScanRecord.quantity_scans))
                 .limit(quantity)
                 .with_for_update()
@@ -239,10 +241,13 @@ def correct_item_count(
             if remaining:
                 raise AppError(409, "count_correction_stale", translate("scanning.count_correction_stale"))
 
+            company_name, article_number, ean = item
             db.add(CountCorrectionRequest(
                 session_id=session_id,
                 request_id=request_id,
-                catalog_item_id=catalog_item_id,
+                company_name=company_name,
+                article_number=article_number,
+                ean=ean,
                 quantity=quantity,
             ))
             inventory_session.updated_at = datetime.now(UTC)
@@ -313,13 +318,10 @@ def _summary_for(
     db: Session, session_id: uuid.UUID, scan: ScanRecord
 ) -> ItemSummary | None:
     item_scan = scan.quantity_target if scan.quantity_target_id is not None else scan
-    if item_scan is None or item_scan.catalog_item_id is None:
+    if item_scan is None or item_scan.status != "matched":
         return None
+    item = matched_item_key(item_scan)
     return next(
-        (
-            summary
-            for summary in get_item_summaries(db, session_id)
-            if summary.catalog_item_id == item_scan.catalog_item_id
-        ),
+        (summary for summary in get_item_summaries(db, session_id) if summary.item_key == item),
         None,
     )

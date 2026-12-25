@@ -1,4 +1,4 @@
-import type { ItemSummaryRecord } from "../../api/types";
+import { itemSummaryKey, type ItemSummaryRecord } from "../../api/types";
 import { TableDeleteButton } from "../../components/TableDeleteButton";
 import { useLocale } from "../../i18n/LocaleContext";
 
@@ -72,7 +72,7 @@ export function ItemSummary({ items, view = "review", onCorrectCount }: ItemSumm
             </thead>
             <tbody>
               {ordered.map((item) => (
-                <tr key={item.id}>
+                <tr key={itemSummaryKey(item)}>
                   <th scope="row" data-label={t("sessions.itemSummary.column.item")}>{item.description}</th>
                   {!isScanView && <td data-label={t("sessions.itemSummary.column.articleNumber")}>{item.articleNumber}</td>}
                   <td data-label={t("sessions.itemSummary.column.ean")} className="number-text">{item.ean}</td>

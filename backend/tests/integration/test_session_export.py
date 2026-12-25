@@ -143,7 +143,7 @@ def test_empty_session_export_returns_utf8_header_and_zero_total(private_api, db
 
     assert response.status_code == 200
     assert response.content == BOM_UTF8 + (
-        b"Firma;EAN-Nummer;Artikel-Nr;Bezeichnung;Preis;Anzahl;Gesamtpreis\r\n"
+        b'"Firma";"EAN-Nummer";"Artikel-Nr";"Bezeichnung";"Preis";"Anzahl";"Gesamtpreis"\r\n'
         b";;;;;Gesamtpreis:;0.00\r\n"
     )
 

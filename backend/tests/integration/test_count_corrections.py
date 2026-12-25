@@ -37,7 +37,8 @@ def test_correction_removes_newest_matches_once_and_updates_history_totals_and_e
     ambiguous = make_scan(db_session, session, ean=item.ean, status="ambiguous")
     db_session.commit()
     path = f"/api/v1/sessions/{session.id}"
-    correction_url = f"{path}/items/{item.id}/corrections"
+    correction_url = f"{path}/items/corrections"
+    target = {"companyName": supplier.name, "articleNumber": item.article_number, "ean": item.ean}
 
     def scan(url, ean):
         response = client.post(f"{url}/scans", json={"requestId": str(uuid.uuid4()), "ean": ean}, headers=csrf_headers)
@@ -45,7 +46,7 @@ def test_correction_removes_newest_matches_once_and_updates_history_totals_and_e
         return response.json()["record"]
 
     def correct(quantity):
-        return client.post(correction_url, json={"requestId": str(uuid.uuid4()), "quantity": quantity}, headers=csrf_headers)
+        return client.post(correction_url, json={**target, "requestId": str(uuid.uuid4()), "quantity": quantity}, headers=csrf_headers)
 
     def history(url):
         return client.get(f"{url}/scans", headers=csrf_headers).json()
@@ -67,11 +68,12 @@ def test_correction_removes_newest_matches_once_and_updates_history_totals_and_e
     other_path = f"/api/v1/sessions/{other_session.id}"
     external = scan(other_path, item.ean)
 
-    payload = {"requestId": str(uuid.uuid4()), "quantity": 1}
+    payload = {**target, "requestId": str(uuid.uuid4()), "quantity": 1}
     assert client.post(correction_url, json=payload, headers=csrf_headers).status_code == 204
     assert client.post(correction_url, json=payload, headers=csrf_headers).status_code == 204
-    conflict = client.post(correction_url, json={**payload, "quantity": 2}, headers=csrf_headers)
-    assert (conflict.status_code, conflict.json()["code"]) == (409, "count_correction_request_conflict")
+    for changed in ({"quantity": 2}, {"articleNumber": other_item.article_number, "ean": other_item.ean}):
+        conflict = client.post(correction_url, json={**payload, **changed}, headers=csrf_headers)
+        assert (conflict.status_code, conflict.json()["code"]) == (409, "count_correction_request_conflict")
     retry = client.post(f"{path}/scans", json={"requestId": newest["requestId"], "ean": item.ean}, headers=csrf_headers)
     assert retry.status_code == 204
     stale_undo = client.delete(f"{path}/scans/{newest['id']}", headers=csrf_headers)
@@ -82,8 +84,8 @@ def test_correction_removes_newest_matches_once_and_updates_history_totals_and_e
     }
     assert [row["id"] for row in history(other_path)] == [external["id"]]
     summary = client.get(f"{path}/items", headers=csrf_headers).json()
-    assert [(row["catalogItemId"], row["count"], row["summedPrice"]) for row in summary] == [
-        (str(item.id), 2, "22.00"), (str(other_item.id), 1, "10.00"),
+    assert [(row["articleNumber"], row["count"], row["summedPrice"]) for row in summary] == [
+        (item.article_number, 2, "22.00"), (other_item.article_number, 1, "10.00"),
     ]
     details = client.get(path, headers=csrf_headers).json()
     assert (details["totalScans"], details["matchedScans"]) == (5, 3)
@@ -96,7 +98,7 @@ def test_correction_removes_newest_matches_once_and_updates_history_totals_and_e
     assert (stale.status_code, stale.json()["code"]) == (409, "count_correction_stale")
     assert len(history(path)) == 5
     assert correct(2).status_code == 204
-    assert [row["catalogItemId"] for row in client.get(f"{path}/items", headers=csrf_headers).json()] == [str(other_item.id)]
+    assert [row["articleNumber"] for row in client.get(f"{path}/items", headers=csrf_headers).json()] == [other_item.article_number]
     assert [row[3] for row in exported_rows()[1:-1]] == ["Book"]
     db_session.expire_all()
     assert db_session.get(CatalogItem, item.id) is not None
@@ -105,8 +107,8 @@ def test_correction_removes_newest_matches_once_and_updates_history_totals_and_e
 def test_correction_requires_authentication_csrf_and_a_positive_integer(client, db_session, browser_headers):
     session = make_inventory_session(db_session)
     db_session.commit()
-    url = f"/api/v1/sessions/{session.id}/items/{uuid.uuid4()}/corrections"
-    payload = {"requestId": str(uuid.uuid4()), "quantity": 1}
+    url = f"/api/v1/sessions/{session.id}/items/corrections"
+    payload = {"requestId": str(uuid.uuid4()), "quantity": 1, "companyName": "Supplier", "articleNumber": "A1", "ean": "6001"}
     assert client.post(url, json=payload, headers=browser_headers).status_code == 401
     login = client.post(
         "/api/v1/auth/login",
