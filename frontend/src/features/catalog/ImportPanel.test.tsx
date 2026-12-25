@@ -28,22 +28,23 @@ const conflictRow = {
 const supplierData = "Artikelnummer;Artikelbezeichnung;EAN;Netto\n0007;Picture book;00001234;5.00\n0008;Puzzle;00005678;bad";
 
 function setup() {
-  const onImportResult = vi.fn();
+  const onImportSuccess = vi.fn();
   const user = userEvent.setup();
-  render(<LocaleProvider initialLocale="en"><ImportPanel companyId="company-1" csrfToken="csrf" onImportResult={onImportResult} /></LocaleProvider>);
+  render(<LocaleProvider initialLocale="en"><ImportPanel companyId="company-1" csrfToken="csrf" onImportSuccess={onImportSuccess} /></LocaleProvider>);
   const picker = screen.getByLabelText<HTMLInputElement>("Supplier file", { exact: true });
   const trigger = screen.getByRole("button", { name: "Import" });
-  return { onImportResult, user, picker, trigger };
+  return { onImportSuccess, user, picker, trigger };
 }
 
 describe("ImportPanel", () => {
   beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
 
   it("opens the file picker directly, lists only rejected rows, and submits only ready rows", async () => {
+    const reasons = [rejectedRow.reason, "EAN is required."];
     vi.mocked(fetch)
-      .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow], eanOverlapCount: 1 }))
+      .mockResolvedValueOnce(jsonResponse({ rows: [validRow, { ...rejectedRow, errors: reasons }], eanOverlapCount: 1 }))
       .mockResolvedValueOnce(jsonResponse({ acceptedCount: 1, rejectedCount: 0, rows: [validRow] }));
-    const { onImportResult, user, picker, trigger } = setup();
+    const { onImportSuccess, user, picker, trigger } = setup();
     const panel = screen.getByRole("region", { name: "Import supplier file" });
     expect(within(panel).getAllByRole("button")).toEqual([trigger]);
     expect(picker).not.toBeVisible();
@@ -59,13 +60,14 @@ describe("ImportPanel", () => {
     await user.upload(picker, file);
     const dialog = await screen.findByRole("dialog", { name: "Import preview" });
     expect(within(dialog).getByRole("heading")).toHaveFocus();
-    const readiness = within(dialog).getByText("2 rows checked, 1 ready");
-    const overlap = within(dialog).getByText("1 EAN code already in the catalog");
-    expect(readiness.nextElementSibling).toBe(overlap);
-    expect(overlap.className).toBe(readiness.className);
+    const summary = within(dialog).getByRole("status");
+    expect(Array.from(summary.children, (line) => line.textContent)).toEqual([
+      "2 rows checked", "1 error", "1 EAN code already in the catalog",
+    ]);
     const table = within(dialog).getByRole("table");
     expect(within(dialog).queryByText(validRow.values.description)).not.toBeInTheDocument();
-    expect(within(table).getByRole("row", { name: /puzzle/i })).toHaveTextContent(rejectedRow.reason);
+    const row = within(table).getByRole("row", { name: /puzzle/i });
+    for (const reason of reasons) expect(row).toHaveTextContent(reason);
     expect(fetch).toHaveBeenCalledTimes(1);
     const [previewUrl, previewRequest] = vi.mocked(fetch).mock.calls[0];
     expect(previewUrl).toEqual(expect.stringMatching(/\/companies\/company-1\/imports\/preview$/));
@@ -74,7 +76,7 @@ describe("ImportPanel", () => {
     await user.click(within(dialog).getByRole("button", { name: "Import items" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
-    expect(onImportResult).toHaveBeenLastCalledWith({ imported: 1, rejected: 1 });
+    expect(onImportSuccess).toHaveBeenCalledOnce();
     const [commitUrl, commitRequest] = vi.mocked(fetch).mock.calls[1];
     expect(commitUrl).toEqual(expect.stringMatching(/\/companies\/company-1\/imports\/commit$/));
     expect(commitRequest).toEqual(expect.objectContaining({
@@ -87,7 +89,7 @@ describe("ImportPanel", () => {
 
   it("discards the preview on Cancel or Escape and allows the same TXT file to be selected again", async () => {
     vi.mocked(fetch).mockImplementation(async () => jsonResponse({ rows: [validRow] }));
-    const { onImportResult, user, picker, trigger } = setup();
+    const { onImportSuccess, user, picker, trigger } = setup();
     const file = new File([supplierData], "items.txt", { type: "text/plain" });
     await user.upload(picker, file);
     const dialog = await screen.findByRole("dialog");
@@ -103,7 +105,7 @@ describe("ImportPanel", () => {
     expect(trigger).toHaveFocus();
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(vi.mocked(fetch).mock.calls.every(([url]) => String(url).endsWith("/imports/preview"))).toBe(true);
-    expect(onImportResult.mock.calls).toEqual([[null], [null]]);
+    expect(onImportSuccess).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -124,7 +126,7 @@ describe("ImportPanel", () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow], eanOverlapCount: 1 }))
       .mockResolvedValueOnce(jsonResponse({ acceptedCount: 0, rejectedCount: 1, rows: [conflictRow] }));
-    const { onImportResult, user, picker } = setup();
+    const { onImportSuccess, user, picker } = setup();
     await user.upload(picker, new File([supplierData], "items.csv"));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Import items" }));
@@ -135,7 +137,8 @@ describe("ImportPanel", () => {
     expect(within(dialog).getByRole("row", { name: /puzzle/i })).toHaveTextContent(rejectedRow.reason);
     expect(within(dialog).getByRole("button", { name: "Import items" })).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
-    expect(onImportResult.mock.calls).toEqual([[null]]);
+    expect(within(dialog).getByText("2 errors")).toBeInTheDocument();
+    expect(onImportSuccess).not.toHaveBeenCalled();
   });
 
   it("blocks dismissal and submission while committing, then keeps the preview on failure so it can be retried", async () => {
@@ -145,10 +148,12 @@ describe("ImportPanel", () => {
       .mockResolvedValueOnce(jsonResponse({ rows: [validRow] }))
       .mockReturnValueOnce(commitResponse)
       .mockResolvedValueOnce(jsonResponse({ acceptedCount: 1, rejectedCount: 0, rows: [validRow] }));
-    const { onImportResult, user, picker } = setup();
+    const { onImportSuccess, user, picker } = setup();
     await user.upload(picker, new File([supplierData], "items.csv"));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("status")).toHaveTextContent("1 rows checked, 1 ready");
+    expect(Array.from(within(dialog).getByRole("status").children, (line) => line.textContent)).toEqual([
+      "1 row checked", "0 errors", "0 EAN codes already in the catalog",
+    ]);
     expect(within(dialog).queryByRole("table")).not.toBeInTheDocument();
     await user.dblClick(within(dialog).getByRole("button", { name: "Import items" }));
 
@@ -163,7 +168,7 @@ describe("ImportPanel", () => {
     expect(within(dialog).queryByRole("table")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Import items" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(onImportResult).toHaveBeenLastCalledWith({ imported: 1, rejected: 0 });
+    expect(onImportSuccess).toHaveBeenCalledOnce();
   });
 
   it("disables confirmation with no ready rows and replaces stale server reasons after a locale change", async () => {
@@ -172,7 +177,7 @@ describe("ImportPanel", () => {
     render(
       <LocaleProvider initialLocale="en">
         <LanguageSwitch />
-        <ImportPanel companyId="company-1" csrfToken="csrf" onImportResult={vi.fn()} />
+        <ImportPanel companyId="company-1" csrfToken="csrf" onImportSuccess={vi.fn()} />
       </LocaleProvider>,
     );
 
@@ -184,7 +189,7 @@ describe("ImportPanel", () => {
 
     await user.click(screen.getByRole("radio", { name: "Deutsch" }));
 
-    expect(within(dialog).getByText("0 EAN-Codes bereits vorhanden")).toBeInTheDocument();
+    expect(within(dialog).getByText("0 EAN Codes bereits vorhanden")).toBeInTheDocument();
     expect(row).toHaveTextContent(/Importgründe stammen aus der vorherigen Sprache/i);
     expect(row).not.toHaveTextContent(rejectedRow.reason);
     expect(row).toHaveTextContent("0008");

@@ -6,7 +6,7 @@ import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { CompanyForm } from "./CompanyForm";
 import { deleteCompany, deleteCompanyItems, getDuplicateEanCount, listCompanies, listCompanyItems } from "./catalogApi";
-import { ImportPanel, type ImportSummary } from "./ImportPanel";
+import { ImportPanel } from "./ImportPanel";
 import { ItemTable } from "./ItemTable";
 import { parseCatalogRoute } from "./catalogRoutes";
 import { TableDeleteButton } from "../../components/TableDeleteButton";
@@ -77,7 +77,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(() => supplierIdFromLocation());
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [catalogRevision, setCatalogRevision] = useState(0);
-  const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
+  const [companiesRevision, setCompaniesRevision] = useState(0);
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [companiesLoaded, setCompaniesLoaded] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
@@ -174,7 +174,6 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   useEffect(() => {
     function restoreSupplierFromHistory() {
       setSelectedCompanyId(supplierIdFromLocation());
-      setImportSummary(null);
       setStatus(null);
       setError(null);
     }
@@ -201,7 +200,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         if (active) setLoadingCompanies(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [companiesRevision]);
 
   useEffect(() => {
     let active = true;
@@ -237,10 +236,10 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
       : company));
   }
 
-  function handleImportResult(summary: ImportSummary | null) {
-    if (summary) reloadCatalog();
-    if (supplierIdFromLocation() !== selectedCompanyId) return;
-    setImportSummary(summary);
+  function handleImportSuccess() {
+    if (supplierIdFromLocation() === selectedCompanyId) showSupplierOverview();
+    setCompaniesRevision((current) => current + 1);
+    reloadCatalog();
   }
 
   function requestCompanyDeletion(company: Company, trigger: HTMLButtonElement) {
@@ -352,7 +351,6 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   function openSupplier(companyId: string) {
     window.history.pushState(null, "", supplierDetailPath(companyId));
     setSelectedCompanyId(companyId);
-    setImportSummary(null);
     setError(null);
     setStatus(null);
   }
@@ -360,7 +358,6 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   function showSupplierOverview() {
     window.history.pushState(null, "", "/catalog");
     setSelectedCompanyId(null);
-    setImportSummary(null);
     setError(null);
     setStatus(null);
   }
@@ -477,19 +474,8 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         <>
           <div className="catalog-management-grid">
             <CompanyForm company={selectedCompany} csrfToken={csrfToken} defaultPriority={defaultPriority} onSaved={handleCompanySaved} />
-            <ImportPanel key={selectedCompany.id} companyId={selectedCompany.id} csrfToken={csrfToken} onImportResult={handleImportResult} />
+            <ImportPanel key={selectedCompany.id} companyId={selectedCompany.id} csrfToken={csrfToken} onImportSuccess={handleImportSuccess} />
           </div>
-          {importSummary && (
-            <p className="inline-success" role="status">
-              {t(importSummary.imported === 1 ? "catalog.import.status.imported.one" : "catalog.import.status.imported.other", {
-                imported: formatNumber(importSummary.imported),
-                rejectedPart: importSummary.rejected === 0 ? "" : t(importSummary.rejected === 1
-                  ? "catalog.import.status.rejectedPart.one" : "catalog.import.status.rejectedPart.other", {
-                  rejected: formatNumber(importSummary.rejected),
-                }),
-              })}
-            </p>
-          )}
           <ItemTable
             companyId={selectedCompany.id}
             items={items}

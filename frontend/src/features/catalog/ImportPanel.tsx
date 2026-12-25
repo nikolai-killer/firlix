@@ -7,22 +7,17 @@ import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { commitImport, previewImport } from "./catalogApi";
 
-export interface ImportSummary {
-  imported: number;
-  rejected: number;
-}
-
 interface ImportPanelProps {
   companyId: string;
   csrfToken: string;
-  onImportResult: (summary: ImportSummary | null) => void;
+  onImportSuccess: () => void;
 }
 
 interface PreviewRow extends ImportRow {
   reasonLocale: Locale;
 }
 
-export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPanelProps) {
+export function ImportPanel({ companyId, csrfToken, onImportSuccess }: ImportPanelProps) {
   const { locale, t, formatNumber } = useLocale();
   const pickerRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -35,7 +30,7 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
   const previewOpen = rows !== null;
   const rejectedRows = rows?.filter((row) => !row.valid) ?? [];
   const readyCount = (rows?.length ?? 0) - rejectedRows.length;
-  const eanOverlapCount = readyCount === 0 ? 0 : previewEanOverlapCount;
+  const eanOverlapCount = readyCount === 0 ? 0 : (previewEanOverlapCount ?? 0);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -61,7 +56,6 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
     if (pending) return;
     setPending(true);
     setError(null);
-    onImportResult(null);
     try {
       const result = await previewImport(companyId, file, csrfToken);
       if (result.rows.length > 0) {
@@ -88,7 +82,7 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
     setError(null);
     try {
       const result = await commitImport(companyId, validRows, csrfToken);
-      const imported = result.importedCount ?? result.rows?.filter((row) => row.valid).length ?? validRows.length;
+      const imported = result.importedCount ?? result.rows?.filter((row) => row.valid).length ?? 0;
       if (imported === 0) {
         const failures = new Map(result.rows?.map((row) => [row.lineNumber, row.errors]));
         setRows(rows.map((row) => row.valid
@@ -100,10 +94,8 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
         return;
       }
 
-      const previewRejected = rows.length - validRows.length;
-      const commitRejected = result.rejectedCount ?? (validRows.length - imported);
       setRows(null);
-      onImportResult({ imported, rejected: previewRejected + commitRejected });
+      onImportSuccess();
     } catch (reason) {
       setError(reason instanceof ApiError
         ? serverMessage(reason.message, reason.locale, "catalog.import.error.commit")
@@ -154,17 +146,21 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
             <header>
               <h2 ref={titleRef} id="supplier-import-title" tabIndex={-1}>{t("catalog.import.preview")}</h2>
               <div role="status">
-                <p className="import-results__summary">{t("catalog.import.rowsChecked", {
-                  rows: formatNumber(rows.length),
-                  ready: formatNumber(readyCount),
-                })}</p>
-                {eanOverlapCount !== undefined && (
-                  <p className="import-results__summary">
-                    {t(eanOverlapCount === 1 ? "catalog.import.eanOverlap.one" : "catalog.import.eanOverlap.other", {
-                      count: formatNumber(eanOverlapCount),
-                    })}
-                  </p>
-                )}
+                <p className="import-results__summary">
+                  {t(rows.length === 1 ? "catalog.import.rowsChecked.one" : "catalog.import.rowsChecked.other", {
+                    rows: formatNumber(rows.length),
+                  })}
+                </p>
+                <p className="import-results__summary">
+                  {t(rejectedRows.length === 1 ? "catalog.import.errorCount.one" : "catalog.import.errorCount.other", {
+                    count: formatNumber(rejectedRows.length),
+                  })}
+                </p>
+                <p className="import-results__summary">
+                  {t(eanOverlapCount === 1 ? "catalog.import.eanOverlap.one" : "catalog.import.eanOverlap.other", {
+                    count: formatNumber(eanOverlapCount),
+                  })}
+                </p>
               </div>
               {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
             </header>

@@ -125,44 +125,44 @@ describe("CatalogPage", () => {
     expect(await screen.findByRole("row", { name: /oak shelf tag/i })).toBeInTheDocument();
   });
 
-  it("returns to the supplier's refreshed articles and reports rejections from both import stages", async () => {
+  it("returns to the refreshed Supplier Overview without a banner after a partial import", async () => {
     window.history.replaceState(null, "", "/catalog/suppliers/company-north-star");
-    const currentItems = itemsBySupplier["company-north-star"];
-    const importedItem = item("item-north-3", "company-north-star", "0007", "Bilderbuch", "00001234", "5.00");
     const readyRow = { lineNumber: 2, accepted: true, values: { articleNumber: "0007", description: "Bilderbuch", ean: "00001234", nettoPrice: "5.00" } };
     const conflictRow = { lineNumber: 3, accepted: true, values: { articleNumber: "0008", description: "Puzzle", ean: "0000101", nettoPrice: "5.00" } };
     const invalidRow = { lineNumber: 4, accepted: false, values: { articleNumber: "0009", description: "Malbuch", ean: "0000217", nettoPrice: "bad" }, reason: "Ungültiger Nettopreis." };
+    const refreshedSuppliers = suppliers.map((supplier) => supplier.id === "company-north-star" ? { ...supplier, itemCount: 3 } : supplier);
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies: suppliers }))
-      .mockResolvedValueOnce(jsonResponse({ items: currentItems }))
-      .mockResolvedValueOnce(jsonResponse({ rows: [readyRow, conflictRow, invalidRow], eanOverlapCount: 1 }))
+      .mockResolvedValueOnce(jsonResponse({ items: itemsBySupplier["company-north-star"] }))
+      .mockResolvedValueOnce(jsonResponse({ rows: [readyRow, conflictRow, invalidRow], eanOverlapCount: 2 }))
       .mockResolvedValueOnce(jsonResponse({ acceptedCount: 1, rejectedCount: 1, rows: [readyRow, { ...conflictRow, accepted: false, reason: "Die EAN ist bereits vergeben." }] }))
-      .mockResolvedValueOnce(jsonResponse({ items: [...currentItems, importedItem] }))
-      .mockResolvedValueOnce(jsonResponse({ duplicateEanCount: 1 }));
+      .mockImplementation(async (input) => {
+        switch (new URL(String(input)).pathname) {
+          case "/api/v1/companies": return jsonResponse({ companies: refreshedSuppliers });
+          case "/api/v1/catalog/duplicate-ean-count": return jsonResponse({ duplicateEanCount: 1 });
+          default: throw new Error(`Unexpected API request: ${input}`);
+        }
+      });
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="de"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
     await screen.findByRole("row", { name: /atlas/i });
     const panel = screen.getByRole("region", { name: "Lieferantendatei Importieren" });
-    await user.click(within(panel).getByRole("button", { name: "Import" }));
     await user.upload(within(panel).getByLabelText("Lieferantendatei"), new File(["supplier data"], "items.txt"));
     const dialog = await screen.findByRole("dialog", { name: "Importvorschau" });
-    expect(within(dialog).getByText("1 EAN-Code bereits vorhanden")).toBeInTheDocument();
+    const summary = within(dialog).getByRole("status");
+    expect(Array.from(summary.children, (line) => line.textContent)).toEqual([
+      "3 Zeilen geprüft", "1 Fehler", "2 EAN Codes bereits vorhanden",
+    ]);
     await user.click(within(dialog).getByRole("button", { name: "Artikel Importieren" }));
 
-    const itemTable = screen.getByRole("table", { name: "Artikel des ausgewählten Lieferanten" });
-    expect(await within(itemTable).findByRole("row", { name: /bilderbuch/i })).toBeInTheDocument();
-    expect(within(itemTable).getByRole("row", { name: /atlas/i })).toBeInTheDocument();
+    const supplierRow = await screen.findByRole("row", { name: /north star books/i });
+    expect(window.location.pathname).toBe("/catalog");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    const summary = screen.getByRole("status");
-    expect(summary).toHaveTextContent("1 Artikel importiert, 2 Zeilen abgelehnt.");
-    expect(panel).not.toContainElement(summary);
-    expect(summary.compareDocumentPosition(itemTable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
-    await user.click(screen.getByRole("link", { name: "Zurück zu den Lieferanten" }));
-    const supplierRow = screen.getByRole("row", { name: /north star books/i });
-    expect(within(supplierRow).getByRole("cell", { name: "3" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Artikel des ausgewählten Lieferanten" })).not.toBeInTheDocument();
+    expect(await within(supplierRow).findByRole("cell", { name: "3" })).toBeInTheDocument();
     expect(await screen.findByText("1 doppelter EAN-Code")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(6);
   });
 
