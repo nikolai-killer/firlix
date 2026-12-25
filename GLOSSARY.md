@@ -12,6 +12,12 @@ A business that provides catalog data for products handled by Firlix. The domain
 ## Catalog item
 A product record in a Supplier’s live catalog, identified by its article number and EAN.
 
+## Duplicate EAN
+An EAN listed on more than one live **Catalog item**.
+
+## Import EAN overlap
+An EAN on a ready row in a Supplier CSV import that another **Supplier** already lists in the live catalog.
+
 ## Inventory-count session
 A named unit of work in which an operator counts inventory. Its item counts are not a persistent stock-on-hand balance.
 

@@ -5,7 +5,7 @@ import { Button } from "../../components/Button";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { CompanyForm } from "./CompanyForm";
-import { deleteCompany, deleteCompanyItems, listCompanies, listCompanyItems } from "./catalogApi";
+import { deleteCompany, deleteCompanyItems, getDuplicateEanCount, listCompanies, listCompanyItems } from "./catalogApi";
 import { ImportPanel, type ImportSummary } from "./ImportPanel";
 import { ItemTable } from "./ItemTable";
 import { parseCatalogRoute } from "./catalogRoutes";
@@ -43,12 +43,40 @@ function isUnmodifiedClick(event: MouseEvent): boolean {
   return event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 
+function CatalogDuplicateEanCount() {
+  const { t, formatNumber } = useLocale();
+  const [count, setCount] = useState<number | "unavailable" | null>(null);
+
+  useEffect(() => {
+    const request = new AbortController();
+    getDuplicateEanCount(request.signal)
+      .then((result) => {
+        if (!request.signal.aborted) setCount(result);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setCount("unavailable");
+      });
+    return () => request.abort();
+  }, []);
+
+  if (count === null) return null;
+  return (
+    <p className="catalog-duplicate-count">
+      {count === "unavailable"
+        ? t("catalog.overview.duplicateEansUnavailable")
+        : t(count === 1 ? "catalog.overview.duplicateEans.one" : "catalog.overview.duplicateEans.other", {
+          count: formatNumber(count),
+        })}
+    </p>
+  );
+}
+
 export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const { locale, t, formatNumber } = useLocale();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(() => supplierIdFromLocation());
   const [items, setItems] = useState<CatalogItem[]>([]);
-  const [itemReload, setItemReload] = useState(0);
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [companiesLoaded, setCompaniesLoaded] = useState(false);
@@ -199,9 +227,9 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         if (active) setLoadingItems(false);
       });
     return () => { active = false; };
-  }, [detailCompanyId, itemReload]);
+  }, [detailCompanyId, catalogRevision]);
 
-  const reloadItems = useCallback(() => setItemReload((current) => current + 1), []);
+  const reloadCatalog = useCallback(() => setCatalogRevision((current) => current + 1), []);
 
   function setCompanyItemCount(companyId: string, itemCount: number) {
     setCompanies((current) => current.map((company) => company.id === companyId
@@ -210,11 +238,9 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   }
 
   function handleImportResult(summary: ImportSummary | null) {
+    if (summary) reloadCatalog();
     if (supplierIdFromLocation() !== selectedCompanyId) return;
     setImportSummary(summary);
-    if (summary && selectedCompany) {
-      reloadItems();
-    }
   }
 
   function requestCompanyDeletion(company: Company, trigger: HTMLButtonElement) {
@@ -258,6 +284,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     try {
       await deleteCompany(company.id, csrfToken);
       setCompanies((current) => current.filter((item) => item.id !== company.id));
+      reloadCatalog();
       if (deletingFromDetail) {
         window.history.pushState(null, "", "/catalog");
         setSelectedCompanyId(null);
@@ -287,8 +314,8 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
       setCompanyItemCount(company.id, 0);
       if (supplierIdFromLocation() === company.id) {
         setItems([]);
-        reloadItems();
       }
+      reloadCatalog();
       setDeleteCompanyItemsOpen(false);
       setDeleteCompanyItemsId(null);
       setStatus(catalogMessage("catalog.status.companyItemsDeleted", { name: company.name }));
@@ -369,6 +396,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         </div>
         {showOverview && (
           <div className="page-heading__actions">
+            <CatalogDuplicateEanCount key={catalogRevision} />
             <Button type="button" onClick={openAddSupplier}>{t("catalog.overview.addSupplier")}</Button>
           </div>
         )}
@@ -395,9 +423,9 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
                 <thead>
                   <tr>
                     <th scope="col">{t("catalog.overview.column.supplier")}</th>
-                    <th scope="col" className="numeric">{t("catalog.overview.column.items")}</th>
-                    <th scope="col" className="numeric">{t("catalog.overview.column.priority")}</th>
                     <th scope="col" className="numeric">{t("catalog.overview.column.discount")}</th>
+                    <th scope="col" className="numeric">{t("catalog.overview.column.priority")}</th>
+                    <th scope="col" className="numeric">{t("catalog.overview.column.items")}</th>
                     <th scope="col" className="supplier-overview__action-cell">
                       <span className="visually-hidden">{t("catalog.overview.column.actions")}</span>
                     </th>
@@ -413,9 +441,9 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
                       <th scope="row">
                         <a className="supplier-overview__link" href={supplierDetailPath(company.id)}>{company.name}</a>
                       </th>
-                      <td className="numeric">{formatNumber(company.itemCount)}</td>
-                      <td className="numeric">{priorityFormat.format(Number(company.priority))}</td>
                       <td className="numeric">{discountFormat.format(Number(company.discountPercent) / 100)}</td>
+                      <td className="numeric">{priorityFormat.format(Number(company.priority))}</td>
+                      <td className="numeric">{formatNumber(company.itemCount)}</td>
                       <td>
                         <div className="table-actions">
                           <Button
@@ -466,7 +494,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             companyId={selectedCompany.id}
             items={items}
             csrfToken={csrfToken}
-            onReload={reloadItems}
+            onReload={reloadCatalog}
             onItemRemoved={(itemId) => setItems((current) => current.filter((item) => item.id !== itemId))}
             onStatus={showStatus}
             deleteAllDisabled={loadingItems || removingCompanyItems || selectedCompany.itemCount === 0}

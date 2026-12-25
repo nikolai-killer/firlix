@@ -97,6 +97,10 @@ class CompanyResponse(_CatalogSchema):
     updated_at: datetime
 
 
+class DuplicateEanCountResponse(_CatalogSchema):
+    duplicate_ean_count: int
+
+
 class CatalogItemResponse(_CatalogSchema):
     id: uuid.UUID
     company_id: uuid.UUID

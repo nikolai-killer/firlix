@@ -35,6 +35,7 @@ class ImportPreviewResponse(_ImportSchema):
     rows: list[ImportPreviewRow]
     accepted_count: int = Field(alias="acceptedCount")
     rejected_count: int = Field(alias="rejectedCount")
+    ean_overlap_count: int = Field(alias="eanOverlapCount")
     errors: list[str] = Field(default_factory=list)
 
 

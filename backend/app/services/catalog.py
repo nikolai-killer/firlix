@@ -1,4 +1,5 @@
 from decimal import Decimal, ROUND_FLOOR
+from itertools import batched
 import uuid
 
 from sqlalchemy import delete, func, select
@@ -83,6 +84,22 @@ def list_companies(db: Session) -> list[dict]:
         select(Company).order_by(Company.priority, Company.created_at, Company.id)
     ).all()
     return [_company_payload(db, company) for company in companies]
+
+
+def count_duplicate_eans(db: Session) -> int:
+    duplicate_eans = (
+        select(CatalogItem.ean)
+        .group_by(CatalogItem.ean)
+        .having(func.count() > 1)
+        .subquery()
+    )
+    return db.scalar(select(func.count()).select_from(duplicate_eans)) or 0
+
+
+def count_other_supplier_eans(db: Session, company_id: uuid.UUID, eans: set[str]) -> int:
+    count = select(func.count(CatalogItem.ean.distinct())).where(CatalogItem.company_id != company_id)
+    # Keep large imports within database bind parameter limits.
+    return sum(db.scalar(count.where(CatalogItem.ean.in_(batch))) or 0 for batch in batched(eans, 900))
 
 
 def get_company(db: Session, company_id: uuid.UUID, *, for_update: bool = False) -> Company:

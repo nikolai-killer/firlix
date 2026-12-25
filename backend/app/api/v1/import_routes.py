@@ -10,7 +10,7 @@ from app.schemas.catalog_import import (
     ImportCommitResponse,
     ImportPreviewResponse,
 )
-from app.services.catalog import get_company
+from app.services.catalog import count_other_supplier_eans, get_company
 from app.services.import_parser import parse_import_csv
 from app.services.imports import commit_import
 
@@ -55,11 +55,12 @@ async def preview_company_import(
             }
         )
 
-    accepted_count = sum(row["accepted"] for row in rows)
+    accepted_rows = parsed.accepted_rows
     return {
         "rows": rows,
-        "accepted_count": accepted_count,
-        "rejected_count": len(rows) - accepted_count,
+        "accepted_count": len(accepted_rows),
+        "rejected_count": len(rows) - len(accepted_rows),
+        "ean_overlap_count": count_other_supplier_eans(db, company_id, {row.ean for row in accepted_rows}),
         "errors": parsed.errors,
     }
 

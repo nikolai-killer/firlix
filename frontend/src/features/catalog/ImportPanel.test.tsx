@@ -41,7 +41,7 @@ describe("ImportPanel", () => {
 
   it("opens the file picker directly, lists only rejected rows, and submits only ready rows", async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow] }))
+      .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow], eanOverlapCount: 1 }))
       .mockResolvedValueOnce(jsonResponse({ acceptedCount: 1, rejectedCount: 0, rows: [validRow] }));
     const { onImportResult, user, picker, trigger } = setup();
     const panel = screen.getByRole("region", { name: "Import supplier file" });
@@ -59,7 +59,10 @@ describe("ImportPanel", () => {
     await user.upload(picker, file);
     const dialog = await screen.findByRole("dialog", { name: "Import preview" });
     expect(within(dialog).getByRole("heading")).toHaveFocus();
-    expect(within(dialog).getByText("2 rows checked, 1 ready")).toBeInTheDocument();
+    const readiness = within(dialog).getByText("2 rows checked, 1 ready");
+    const overlap = within(dialog).getByText("1 EAN code already in the catalog");
+    expect(readiness.nextElementSibling).toBe(overlap);
+    expect(overlap.className).toBe(readiness.className);
     const table = within(dialog).getByRole("table");
     expect(within(dialog).queryByText(validRow.values.description)).not.toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /puzzle/i })).toHaveTextContent(rejectedRow.reason);
@@ -119,7 +122,7 @@ describe("ImportPanel", () => {
 
   it("shows rejected rows from both stages when the server imports none", async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow] }))
+      .mockResolvedValueOnce(jsonResponse({ rows: [validRow, rejectedRow], eanOverlapCount: 1 }))
       .mockResolvedValueOnce(jsonResponse({ acceptedCount: 0, rejectedCount: 1, rows: [conflictRow] }));
     const { onImportResult, user, picker } = setup();
     await user.upload(picker, new File([supplierData], "items.csv"));
@@ -127,6 +130,7 @@ describe("ImportPanel", () => {
     await user.click(within(dialog).getByRole("button", { name: "Import items" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("No items were imported");
+    expect(within(dialog).getByText("0 EAN codes already in the catalog")).toBeInTheDocument();
     expect(within(dialog).getByRole("row", { name: /picture book/i })).toHaveTextContent(conflictRow.reason);
     expect(within(dialog).getByRole("row", { name: /puzzle/i })).toHaveTextContent(rejectedRow.reason);
     expect(within(dialog).getByRole("button", { name: "Import items" })).toBeDisabled();
@@ -163,7 +167,7 @@ describe("ImportPanel", () => {
   });
 
   it("disables confirmation with no ready rows and replaces stale server reasons after a locale change", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ rows: [rejectedRow] }));
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ rows: [rejectedRow], eanOverlapCount: 0 }));
     const user = userEvent.setup();
     render(
       <LocaleProvider initialLocale="en">
@@ -180,6 +184,7 @@ describe("ImportPanel", () => {
 
     await user.click(screen.getByRole("radio", { name: "Deutsch" }));
 
+    expect(within(dialog).getByText("0 EAN-Codes bereits vorhanden")).toBeInTheDocument();
     expect(row).toHaveTextContent(/Importgründe stammen aus der vorherigen Sprache/i);
     expect(row).not.toHaveTextContent(rejectedRow.reason);
     expect(row).toHaveTextContent("0008");

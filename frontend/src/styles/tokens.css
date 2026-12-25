@@ -542,7 +542,7 @@ dialog.supplier-import-dialog { width: min(calc(100% - 32px), 960px); max-height
   gap: var(--space-4);
   max-height: calc(100dvh - 34px);
 }
-.import-results__summary { margin: 0; color: var(--color-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.catalog-duplicate-count, .import-results__summary { margin: 0; color: var(--color-text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
 .import-results .table-wrap { min-height: 3rem; overflow: auto; }
 .import-results table { min-width: 620px; overflow-wrap: anywhere; }
 .import-results thead th { position: sticky; top: 0; background: var(--color-surface-muted); box-shadow: inset 0 -1px var(--color-border); }

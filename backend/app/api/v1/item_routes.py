@@ -5,10 +5,15 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import require_authenticated_operator, require_csrf
 from app.db.engine import get_db
-from app.schemas.catalog import CatalogItemPatch, CatalogItemResponse
-from app.services.catalog import permanently_delete_catalog_item, update_catalog_item
+from app.schemas.catalog import CatalogItemPatch, CatalogItemResponse, DuplicateEanCountResponse
+from app.services.catalog import count_duplicate_eans, permanently_delete_catalog_item, update_catalog_item
 
 router = APIRouter(dependencies=[Depends(require_authenticated_operator)])
+
+
+@router.get("/catalog/duplicate-ean-count", response_model=DuplicateEanCountResponse)
+def get_duplicate_ean_count(db: Session = Depends(get_db)):
+    return {"duplicate_ean_count": count_duplicate_eans(db)}
 
 
 @router.patch("/items/{item_id}", response_model=CatalogItemResponse)

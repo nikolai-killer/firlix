@@ -23,6 +23,7 @@ interface ApiImportRow {
 interface ApiImportResult {
   rows?: ApiImportRow[];
   acceptedCount?: number;
+  eanOverlapCount?: number;
   importedCount?: number;
   rejectedCount?: number;
   errors?: string[];
@@ -50,6 +51,14 @@ function normalizeImportRow(row: ApiImportRow): ImportRow {
 export async function listCompanies(): Promise<Company[]> {
   const response = await apiRequest<unknown>("/companies");
   return unwrapList<Company>(response, "companies");
+}
+
+export async function getDuplicateEanCount(signal: AbortSignal): Promise<number> {
+  const response = await apiRequest<{ duplicateEanCount: number }>("/catalog/duplicate-ean-count", {
+    cache: "no-store",
+    signal,
+  });
+  return response.duplicateEanCount;
 }
 
 export async function listCompanyItems(companyId: string): Promise<CatalogItem[]> {
@@ -94,7 +103,11 @@ export function deleteCatalogItem(itemId: string, csrfToken: string): Promise<vo
   return apiRequest<void>(`/items/${encodeURIComponent(itemId)}`, { method: "DELETE" }, csrfToken);
 }
 
-export async function previewImport(companyId: string, file: File, csrfToken: string): Promise<{ rows: ImportRow[]; errors?: string[] }> {
+export async function previewImport(companyId: string, file: File, csrfToken: string): Promise<{
+  rows: ImportRow[];
+  eanOverlapCount?: number;
+  errors?: string[];
+}> {
   const body = new FormData();
   body.append("file", file);
   const response = await apiRequest<ApiImportResult>(
@@ -102,7 +115,11 @@ export async function previewImport(companyId: string, file: File, csrfToken: st
     { method: "POST", body },
     csrfToken,
   );
-  return { rows: (response.rows ?? []).map(normalizeImportRow), errors: response.errors };
+  return {
+    rows: (response.rows ?? []).map(normalizeImportRow),
+    eanOverlapCount: response.eanOverlapCount,
+    errors: response.errors,
+  };
 }
 
 export async function commitImport(companyId: string, rows: ImportRow[], csrfToken: string): Promise<ImportResult> {

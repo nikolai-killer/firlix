@@ -35,6 +35,7 @@ const itemsBySupplier: Record<string, ReturnType<typeof item>[]> = {
 };
 
 function mockCatalogFetch() {
+  let duplicateEanCount = 2;
   vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     const { pathname } = url;
@@ -42,6 +43,9 @@ function mockCatalogFetch() {
 
     if (pathname === "/api/v1/companies" && method === "GET") {
       return jsonResponse({ companies: suppliers });
+    }
+    if (pathname === "/api/v1/catalog/duplicate-ean-count" && method === "GET") {
+      return jsonResponse({ duplicateEanCount });
     }
     if (pathname === "/api/v1/companies" && method === "POST") {
       return jsonResponse({
@@ -65,6 +69,7 @@ function mockCatalogFetch() {
       });
     }
     if (pathname.startsWith("/api/v1/companies/") && method === "DELETE") {
+      duplicateEanCount = 0;
       return new Response(null, { status: 204 });
     }
     if (pathname.startsWith("/api/v1/items/") && method === "DELETE") {
@@ -82,8 +87,8 @@ describe("CatalogPage", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each([
-    { locale: "de", caption: "Lieferanten", columns: ["Lieferant", "Artikel", "Priorität", "Rabatt", "Aktionen"], values: [["2", "1,5", "12,5 %"], ["0", "2", "0 %"], ["1", "9", "15 %"]] },
-    { locale: "en", caption: "Suppliers", columns: ["Supplier", "Items", "Priority", "Discount", "Actions"], values: [["2", "1.5", "12.5%"], ["0", "2", "0%"], ["1", "9", "15%"]] },
+    { locale: "de", caption: "Lieferanten", columns: ["Lieferant", "Rabatt", "Priorität", "Artikel", "Aktionen"], values: [["12,5 %", "1,5", "2"], ["0 %", "2", "0"], ["15 %", "9", "1"]] },
+    { locale: "en", caption: "Suppliers", columns: ["Supplier", "Discount", "Priority", "Items", "Actions"], values: [["12.5%", "1.5", "2"], ["0%", "2", "0"], ["15%", "9", "1"]] },
   ] as const)("shows localized Supplier columns in ascending priority order ($locale)", async ({ locale, caption, columns, values }) => {
     mockCatalogFetch();
     render(<LocaleProvider initialLocale={locale}><CatalogPage csrfToken="csrf" /></LocaleProvider>);
@@ -130,9 +135,10 @@ describe("CatalogPage", () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies: suppliers }))
       .mockResolvedValueOnce(jsonResponse({ items: currentItems }))
-      .mockResolvedValueOnce(jsonResponse({ rows: [readyRow, conflictRow, invalidRow] }))
+      .mockResolvedValueOnce(jsonResponse({ rows: [readyRow, conflictRow, invalidRow], eanOverlapCount: 1 }))
       .mockResolvedValueOnce(jsonResponse({ acceptedCount: 1, rejectedCount: 1, rows: [readyRow, { ...conflictRow, accepted: false, reason: "Die EAN ist bereits vergeben." }] }))
-      .mockResolvedValueOnce(jsonResponse({ items: [...currentItems, importedItem] }));
+      .mockResolvedValueOnce(jsonResponse({ items: [...currentItems, importedItem] }))
+      .mockResolvedValueOnce(jsonResponse({ duplicateEanCount: 1 }));
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="de"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
@@ -141,6 +147,7 @@ describe("CatalogPage", () => {
     await user.click(within(panel).getByRole("button", { name: "Import" }));
     await user.upload(within(panel).getByLabelText("Lieferantendatei"), new File(["supplier data"], "items.txt"));
     const dialog = await screen.findByRole("dialog", { name: "Importvorschau" });
+    expect(within(dialog).getByText("1 EAN-Code bereits vorhanden")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Artikel Importieren" }));
 
     const itemTable = screen.getByRole("table", { name: "Artikel des ausgewählten Lieferanten" });
@@ -154,12 +161,15 @@ describe("CatalogPage", () => {
     expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
     await user.click(screen.getByRole("link", { name: "Zurück zu den Lieferanten" }));
     const supplierRow = screen.getByRole("row", { name: /north star books/i });
-    expect(within(supplierRow).getAllByRole("cell")[0]).toHaveTextContent(/^3$/);
-    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(within(supplierRow).getByRole("cell", { name: "3" })).toBeInTheDocument();
+    expect(await screen.findByText("1 doppelter EAN-Code")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(6);
   });
 
-  it("shows only a header add action after an empty catalog loads", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ companies: [] }));
+  it("shows a zero duplicate EAN count before the header add action in an empty catalog", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ companies: [] }))
+      .mockResolvedValueOnce(jsonResponse({ duplicateEanCount: 0 }));
     const user = userEvent.setup();
 
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
@@ -171,7 +181,8 @@ describe("CatalogPage", () => {
     const addSupplier = screen.getByRole("button", { name: "Add supplier" });
     const header = addSupplier.closest("header")!;
     expect(header).toContainElement(title);
-    expect(within(header).queryByRole("paragraph")).not.toBeInTheDocument();
+    const duplicateCount = await within(header).findByText("0 duplicate EAN codes");
+    expect(duplicateCount.nextElementSibling).toBe(addSupplier);
     expect(screen.queryByRole("textbox", { name: /supplier name/i })).not.toBeInTheDocument();
     expect(window.location.pathname).toBe("/catalog");
 
@@ -180,7 +191,7 @@ describe("CatalogPage", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("saves a German Supplier edit with an untouched, localized priority", async () => {
@@ -208,8 +219,10 @@ describe("CatalogPage", () => {
   it("supports supplier editing, import access, and item removal feedback", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies: suppliers }))
+      .mockResolvedValueOnce(jsonResponse({ duplicateEanCount: 2 }))
       .mockResolvedValueOnce(jsonResponse({ items: itemsBySupplier["company-woodland"] }))
       .mockResolvedValueOnce(jsonResponse({ ...suppliers[0], discountPercent: "20" }))
+      .mockResolvedValueOnce(jsonResponse({ duplicateEanCount: 2 }))
       .mockResolvedValueOnce(jsonResponse({ items: itemsBySupplier["company-north-star"] }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }));
@@ -256,6 +269,7 @@ describe("CatalogPage", () => {
   it("keeps the supplier item in place when item deletion is canceled", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies: suppliers }))
+      .mockResolvedValueOnce(jsonResponse({ duplicateEanCount: 2 }))
       .mockResolvedValueOnce(jsonResponse({ items: itemsBySupplier["company-north-star"] }));
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
@@ -266,7 +280,7 @@ describe("CatalogPage", () => {
     const dialog = screen.getByRole("dialog", { name: /permanently delete this item/i });
     await user.click(within(dialog).getByRole("button", { name: /keep item/i }));
 
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
     expect(screen.getByRole("row", { name: /atlas/i })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -289,7 +303,8 @@ describe("CatalogPage", () => {
     expect(dialog).toHaveTextContent("Bestehende Inventursitzungen bleiben unverändert.");
     expect(window.location.pathname).toBe("/catalog");
     await user.click(within(dialog).getByRole("button", { name: "Artikel behalten" }));
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("2 doppelte EAN-Codes")).toBeInTheDocument();
     expect(clear).toHaveFocus();
 
     await user.click(clear);
@@ -299,9 +314,10 @@ describe("CatalogPage", () => {
       expect.stringMatching(/\/companies\/company-north-star\/items$/),
       expect.objectContaining({ method: "DELETE" }),
     );
-    const [, options] = vi.mocked(fetch).mock.calls[1];
+    const [, options] = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "DELETE")!;
     expect(new Headers(options?.headers).get("X-CSRF-Token")).toBe("csrf");
-    expect(within(row).getAllByRole("cell")[0]).toHaveTextContent(/^0$/);
+    expect(await screen.findByText("0 doppelte EAN-Codes")).toBeInTheDocument();
+    expect(within(row).getByRole("cell", { name: "0" })).toBeInTheDocument();
     expect(clear).toBeDisabled();
     expect(trash).toBeEnabled();
     expect(within(row).getByRole("link", { name: "North Star Books" })).toHaveFocus();
@@ -365,15 +381,16 @@ describe("CatalogPage", () => {
     await user.click(within(dialog).getByRole("button", { name: /keep supplier/i }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(removeButton).toHaveFocus();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("shows a styled confirmation before permanently deleting a supplier", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies: suppliers }))
+      .mockResolvedValueOnce(jsonResponse({ duplicateEanCount: 2 }))
       .mockResolvedValueOnce(jsonResponse({ items: itemsBySupplier["company-north-star"] }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(jsonResponse({ items: [] }));
+      .mockResolvedValueOnce(jsonResponse({ duplicateEanCount: 0 }));
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
 
@@ -398,6 +415,7 @@ describe("CatalogPage", () => {
   it("does not delete a supplier when the confirmation dialog is canceled", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ companies: suppliers }))
+      .mockResolvedValueOnce(jsonResponse({ duplicateEanCount: 2 }))
       .mockResolvedValueOnce(jsonResponse({ items: itemsBySupplier["company-woodland"] }));
     const user = userEvent.setup();
     render(<LocaleProvider initialLocale="en"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
@@ -407,7 +425,7 @@ describe("CatalogPage", () => {
     const dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
     await user.click(within(dialog).getByRole("button", { name: /keep supplier/i }));
 
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
     expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
     expect(screen.getByRole("textbox", { name: /supplier name/i })).toHaveValue("North Star Books");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

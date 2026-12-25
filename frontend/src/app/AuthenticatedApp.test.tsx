@@ -39,6 +39,7 @@ describe("AuthenticatedApp", () => {
       if (pathname === "/api/v1/sessions/session-123/items") return jsonResponse({ items: [] });
       if (pathname === "/api/v1/preferences/not-found-sound") return jsonResponse({ soundKey: "fail1" });
       if (pathname === "/api/v1/companies") return jsonResponse({ companies: suppliers });
+      if (pathname === "/api/v1/catalog/duplicate-ean-count") return jsonResponse({ duplicateEanCount: 0 });
       if (pathname === "/api/v1/companies/company-north-star/items") {
         return jsonResponse({ items: [{
           id: "item-north-star",
@@ -306,6 +307,7 @@ describe("AuthenticatedApp", () => {
       const method = (init?.method ?? "GET").toUpperCase();
       if (pathname === "/api/v1/auth/session") return jsonResponse({ authenticated: true, csrfToken: "csrf" });
       if (pathname === "/api/v1/companies" && method === "GET") return jsonResponse({ companies: activeSuppliers });
+      if (pathname === "/api/v1/catalog/duplicate-ean-count" && method === "GET") return jsonResponse({ duplicateEanCount: 0 });
       if (pathname.endsWith("/items") && method === "GET") return jsonResponse({ items: [] });
       const supplierDelete = pathname.match(/^\/api\/v1\/companies\/([^/]+)$/);
       if (supplierDelete && method === "DELETE") {
@@ -369,6 +371,7 @@ describe("AuthenticatedApp", () => {
       const method = (init?.method ?? "GET").toUpperCase();
       if (pathname === "/api/v1/auth/session") return jsonResponse({ authenticated: true, csrfToken: "csrf" });
       if (pathname === "/api/v1/companies" && method === "GET") return jsonResponse({ companies: suppliers });
+      if (pathname === "/api/v1/catalog/duplicate-ean-count" && method === "GET") return jsonResponse({ duplicateEanCount: 0 });
       if (pathname.endsWith("/items") && method === "GET") return jsonResponse({ items: [] });
       if (pathname === "/api/v1/companies/company-north-star" && method === "DELETE") {
         return new Response(JSON.stringify({ code: "service_unavailable", message: "Supplier deletion failed." }), {

@@ -29,11 +29,13 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [rows, setRows] = useState<PreviewRow[] | null>(null);
+  const [previewEanOverlapCount, setPreviewEanOverlapCount] = useState<number>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const previewOpen = rows !== null;
   const rejectedRows = rows?.filter((row) => !row.valid) ?? [];
   const readyCount = (rows?.length ?? 0) - rejectedRows.length;
+  const eanOverlapCount = readyCount === 0 ? 0 : previewEanOverlapCount;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -63,6 +65,7 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
     try {
       const result = await previewImport(companyId, file, csrfToken);
       if (result.rows.length > 0) {
+        setPreviewEanOverlapCount(result.eanOverlapCount);
         setRows(result.rows.map((row) => ({ ...row, reasonLocale: locale })));
       } else {
         setError(result.errors?.length
@@ -150,10 +153,19 @@ export function ImportPanel({ companyId, csrfToken, onImportResult }: ImportPane
           <div className="confirm-dialog__content import-results">
             <header>
               <h2 ref={titleRef} id="supplier-import-title" tabIndex={-1}>{t("catalog.import.preview")}</h2>
-              <p className="import-results__summary" role="status">{t("catalog.import.rowsChecked", {
-                rows: formatNumber(rows.length),
-                ready: formatNumber(readyCount),
-              })}</p>
+              <div role="status">
+                <p className="import-results__summary">{t("catalog.import.rowsChecked", {
+                  rows: formatNumber(rows.length),
+                  ready: formatNumber(readyCount),
+                })}</p>
+                {eanOverlapCount !== undefined && (
+                  <p className="import-results__summary">
+                    {t(eanOverlapCount === 1 ? "catalog.import.eanOverlap.one" : "catalog.import.eanOverlap.other", {
+                      count: formatNumber(eanOverlapCount),
+                    })}
+                  </p>
+                )}
+              </div>
               {error && <p className="form-alert" role="alert">{displayMessage(locale, error)}</p>}
             </header>
             {rejectedRows.length > 0 && (

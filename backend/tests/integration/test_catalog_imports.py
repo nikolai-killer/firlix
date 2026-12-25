@@ -183,6 +183,28 @@ def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, brows
     assert patch_item.json()["nettoPrice"] == "0.00"
 
 
+def test_duplicate_ean_count_groups_live_items_by_exact_ean(catalog_api, browser_headers, db_session):
+    url = "/api/v1/catalog/duplicate-ean-count"
+    assert catalog_api.get(url, headers=browser_headers).json() == {"duplicateEanCount": 0}
+
+    first = make_company(db_session, name="First", priority=Decimal("1"))
+    second = make_company(db_session, name="Second", priority=Decimal("2"))
+    third = make_company(db_session, name="Third", priority=Decimal("3"))
+    for company in (first, second, third):
+        make_catalog_item(db_session, company, ean="0001")
+    for company in (first, second):
+        make_catalog_item(db_session, company, article_number="B", ean="0002")
+    make_catalog_item(db_session, third, article_number="B", ean="1")
+    db_session.commit()
+
+    assert catalog_api.get(url, headers=browser_headers).json() == {"duplicateEanCount": 2}
+    cleared = catalog_api.delete(
+        f"/api/v1/companies/{second.id}/items", headers=_mutation_headers(browser_headers),
+    )
+    assert cleared.status_code == 204
+    assert catalog_api.get(url, headers=browser_headers).json() == {"duplicateEanCount": 1}
+
+
 def test_item_delete_removes_item_but_keeps_inventory_history(
     catalog_api, browser_headers, db_session
 ):
@@ -541,6 +563,7 @@ def test_import_preview_reports_each_line_and_does_not_write_catalog(
     assert body.keys() == german_body.keys()
     assert body["acceptedCount"] == german_body["acceptedCount"] == 1
     assert body["rejectedCount"] == german_body["rejectedCount"] == 1
+    assert body["eanOverlapCount"] == german_body["eanOverlapCount"] == 0
     assert [row["lineNumber"] for row in body["rows"]] == [2, 3]
     assert [row["lineNumber"] for row in german_body["rows"]] == [2, 3]
     assert body["rows"][0]["accepted"] is german_body["rows"][0]["accepted"] is True
@@ -559,6 +582,40 @@ def test_import_preview_reports_each_line_and_does_not_write_catalog(
     assert body["rows"][1].keys() == german_body["rows"][1].keys()
     db_session.expire_all()
     assert db_session.query(CatalogItem).count() == 0
+
+
+def test_import_preview_counts_distinct_ready_eans_at_other_suppliers(
+    catalog_api, browser_headers, db_session,
+):
+    target = make_company(db_session, name="Target", priority=Decimal("1"))
+    first = make_company(db_session, name="First", priority=Decimal("2"))
+    second = make_company(db_session, name="Second", priority=Decimal("3"))
+    for company in (target, first, second):
+        make_catalog_item(db_session, company, ean="0001")
+    make_catalog_item(db_session, first, article_number="B", ean="0002")
+    make_catalog_item(db_session, target, article_number="C", ean="0003")
+    make_catalog_item(db_session, first, article_number="D", ean="0004")
+    db_session.commit()
+
+    csv_data = (
+        "Artikelnummer;Artikelbezeichnung;EAN;Netto\n"
+        "A-1;Listed by target and two others; 0001 ;1.00\n"
+        "A-2;Repeated EAN;0001;1.00\n"
+        "B;Listed by another supplier;0002;1.00\n"
+        "C;Listed only by target;0003;1.00\n"
+        "D;Rejected price;0004;bad\n"
+        "E;Different EAN with no leading zeroes;1;1.00\n"
+    )
+    response = catalog_api.post(
+        f"/api/v1/companies/{target.id}/imports/preview",
+        files={"file": ("items.csv", csv_data.encode(), "text/csv")},
+        headers=browser_headers,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["eanOverlapCount"] == 2
+    assert [row["accepted"] for row in body["rows"]] == [True, False, True, True, False, True]
 
 
 def test_import_commit_upserts_revalidates_conflicts_and_commits_valid_rows(
