@@ -69,7 +69,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const itemsDialogRef = useRef<HTMLDialogElement>(null);
   const dialogWasOpen = useRef(false);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
-  const deleteItemsTriggerRef = useRef<HTMLButtonElement>(null);
+  const deleteItemsFocusRef = useRef<{ trigger: HTMLButtonElement; fallback: HTMLElement | null }>(null);
   const sortedCompanies = useMemo(() => sortCompaniesByPriority(companies), [companies]);
   const selectedCompany = useMemo(
     () => sortedCompanies.find((company) => company.id === selectedCompanyId) ?? null,
@@ -136,11 +136,10 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     } else if (dialog.open) {
       if (typeof dialog.close === "function") dialog.close();
       else dialog.removeAttribute("open");
-      const trigger = deleteItemsTriggerRef.current;
-      if (trigger?.isConnected) {
-        if (trigger.disabled) trigger.closest("tr")?.querySelector("a")?.focus();
-        else trigger.focus();
-      }
+      const focus = deleteItemsFocusRef.current;
+      if (focus?.trigger.isConnected && !focus.trigger.disabled) focus.trigger.focus();
+      else if (focus?.fallback?.isConnected) focus.fallback.focus();
+      deleteItemsFocusRef.current = null;
     }
   }, [deleteCompanyItemsOpen]);
 
@@ -225,9 +224,9 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     setDeleteDialogOpen(true);
   }
 
-  function requestCompanyItemsDeletion(company: Company, trigger: HTMLButtonElement) {
+  function requestCompanyItemsDeletion(company: Company, trigger: HTMLButtonElement, fallback: HTMLElement | null) {
     if (company.itemCount <= 0 || removingCompanyItems) return;
-    deleteItemsTriggerRef.current = trigger;
+    deleteItemsFocusRef.current = { trigger, fallback };
     setDeleteCompanyItemsId(company.id);
     setDeleteCompanyItemsError(null);
     setDeleteCompanyItemsOpen(true);
@@ -286,7 +285,10 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     try {
       await deleteCompanyItems(company.id, csrfToken);
       setCompanyItemCount(company.id, 0);
-      if (supplierIdFromLocation() === company.id) reloadItems();
+      if (supplierIdFromLocation() === company.id) {
+        setItems([]);
+        reloadItems();
+      }
       setDeleteCompanyItemsOpen(false);
       setDeleteCompanyItemsId(null);
       setStatus(catalogMessage("catalog.status.companyItemsDeleted", { name: company.name }));
@@ -420,7 +422,9 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
                             type="button"
                             variant="secondary"
                             disabled={removingCompanyItems || company.itemCount === 0}
-                            onClick={(event) => requestCompanyItemsDeletion(company, event.currentTarget)}
+                            onClick={(event) => requestCompanyItemsDeletion(
+                              company, event.currentTarget, event.currentTarget.closest("tr")?.querySelector("a") ?? null,
+                            )}
                           >
                             {t("catalog.companySelect.deleteItems")}
                           </Button>
@@ -465,6 +469,8 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             onReload={reloadItems}
             onItemRemoved={(itemId) => setItems((current) => current.filter((item) => item.id !== itemId))}
             onStatus={showStatus}
+            deleteAllDisabled={loadingItems || removingCompanyItems || selectedCompany.itemCount === 0}
+            onDeleteAll={(trigger, fallback) => requestCompanyItemsDeletion(selectedCompany, trigger, fallback)}
           />
           {loadingItems && <p className="quiet-message" role="status">{t("catalog.loadingItems")}</p>}
         </>

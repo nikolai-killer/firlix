@@ -308,6 +308,47 @@ describe("CatalogPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("clears the entire Supplier catalog from details regardless of the search", async () => {
+    window.history.replaceState(null, "", "/catalog/suppliers/company-north-star");
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ companies: suppliers }))
+      .mockResolvedValueOnce(jsonResponse({ items: itemsBySupplier["company-north-star"] }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(jsonResponse({ items: [] }));
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="de"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
+
+    const panel = await screen.findByRole("region", { name: "Lieferantenartikel" });
+    const search = await within(panel).findByRole("searchbox", { name: "Artikel suchen" });
+    const clear = within(panel).getByRole("button", { name: "Alle Artikel Löschen" });
+    await user.type(search, "Atlas");
+    expect(within(panel).getByRole("row", { name: /atlas/i })).toBeInTheDocument();
+    expect(within(panel).queryByRole("row", { name: /map set/i })).not.toBeInTheDocument();
+    await user.click(clear);
+    const dialog = screen.getByRole("dialog", { name: "Alle Artikel dieses Lieferanten endgültig löschen?" });
+    expect(dialog).toHaveTextContent("Alle 2 Artikel von North Star Books endgültig löschen? Der Lieferant bleibt erhalten.");
+    await user.click(within(dialog).getByRole("button", { name: "Artikel behalten" }));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(clear).toHaveFocus();
+
+    await user.type(search, " unknown");
+    expect(within(panel).getByText("Keine passenden Artikel gefunden.")).toBeInTheDocument();
+    await user.click(clear);
+    await user.click(within(dialog).getByRole("button", { name: "Artikel endgültig löschen" }));
+
+    expect(await within(panel).findByText("Noch keine Katalogartikel für diesen Lieferanten.")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/companies\/company-north-star\/items$/),
+      expect.objectContaining({ method: "DELETE" }),
+    );
+    expect(clear).not.toBeInTheDocument();
+    expect(search).not.toBeInTheDocument();
+    expect(within(panel).getByRole("heading", { name: "Lieferantenartikel" })).toHaveFocus();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "North Star Books" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
+  });
+
   it("confirms deletion from the Supplier row’s icon without opening details", async () => {
     mockCatalogFetch();
     const user = userEvent.setup();

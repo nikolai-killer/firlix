@@ -15,6 +15,8 @@ interface ItemTableProps {
   onReload: () => void;
   onItemRemoved: (itemId: string) => void;
   onStatus: (message: LocalizedMessage) => void;
+  deleteAllDisabled: boolean;
+  onDeleteAll: (trigger: HTMLButtonElement, fallback: HTMLHeadingElement | null) => void;
 }
 
 const PAGE_SIZE = 10;
@@ -29,7 +31,9 @@ function itemValues(item: CatalogItem): ImportValues {
   };
 }
 
-export function ItemTable({ companyId, items, csrfToken, onReload, onItemRemoved, onStatus }: ItemTableProps) {
+export function ItemTable({
+  companyId, items, csrfToken, onReload, onItemRemoved, onStatus, deleteAllDisabled, onDeleteAll,
+}: ItemTableProps) {
   const { locale, t } = useLocale();
   const [newItem, setNewItem] = useState<ImportValues>(emptyItem);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -185,6 +189,14 @@ export function ItemTable({ companyId, items, csrfToken, onReload, onItemRemoved
                       placeholder={t("catalog.itemTable.searchPlaceholder")}
                     />
                   </FormField>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={deleteAllDisabled}
+                    onClick={(event) => onDeleteAll(event.currentTarget, itemHeadingRef.current)}
+                  >
+                    {t("catalog.itemTable.deleteAll")}
+                  </Button>
                 </div>
                 {pageItems.length === 0 ? (
                   <p className="empty-state">{t("catalog.itemTable.noResults")}</p>

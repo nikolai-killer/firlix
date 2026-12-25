@@ -29,6 +29,8 @@ function renderItemTable(items = createItems(12)) {
         onReload={vi.fn()}
         onItemRemoved={vi.fn()}
         onStatus={vi.fn()}
+        deleteAllDisabled={false}
+        onDeleteAll={vi.fn()}
       />
     </LocaleProvider>,
   );
