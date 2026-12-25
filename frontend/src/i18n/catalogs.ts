@@ -43,7 +43,7 @@ export const catalogs = {
     "shell.failure.message": "Überprüfe den Dienst und lade diese Seite neu.",
 
     "scan.title": "Barcode scannen",
-    "scan.submit": "EAN scannen",
+    "scan.submit": "Scannen",
     "scan.pending": "Scans werden der Reihe nach gespeichert…",
     "scan.undo.action": "Rückgängig",
     "scan.undo.title": "Scan rückgängig machen?",
@@ -353,7 +353,7 @@ export const catalogs = {
     "shell.failure.message": "Check the service and reload this page.",
 
     "scan.title": "Scan a barcode",
-    "scan.submit": "Scan EAN",
+    "scan.submit": "Scan",
     "scan.pending": "Saving scans in order…",
     "scan.undo.action": "Undo",
     "scan.undo.title": "Undo this scan?",

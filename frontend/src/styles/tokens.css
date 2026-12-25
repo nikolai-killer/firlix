@@ -379,7 +379,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .scanner-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
 .scanner-form .form-field { gap: 4px; }
 .scanner-form__label { pointer-events: none; }
-.scanner-form .form-field input { min-height: 52px; font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: 0.025em; }
+.scanner-form .form-field textarea { display: block; height: 52px; padding-block: 13px; resize: none; scrollbar-width: none; font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums; letter-spacing: 0.025em; }
 .scanner-form__submit { min-width: 110px; min-height: 52px; }
 .scanner-feedback-region { margin-top: 8px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .scanner-feedback-region > p { margin: 0; }

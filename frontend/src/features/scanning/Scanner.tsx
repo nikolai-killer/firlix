@@ -28,12 +28,12 @@ export function Scanner({
   sessionId, csrfToken, onRecord, onUnsuccessfulScan, headerAccessory, paused = false, lastUndoneScanId, onBusyChange,
 }: ScannerProps) {
   const { locale, t } = useLocale();
-  const [ean, setEan] = useState("");
+  const [scannerInput, setScannerInput] = useState("");
   const [feedback, setFeedback] = useState<LocalizedMessage | null>(null);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [pending, setPending] = useState(0);
   const [scannerId] = useState(createRequestId);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const queueGenerationRef = useRef(0);
   const queuedScansRef = useRef(new Map<string, string>());
@@ -128,9 +128,8 @@ export function Scanner({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (paused) return;
-    const submitted = ean;
-    setEan("");
-    enqueueScan(submitted);
+    setScannerInput("");
+    scannerInput.split(/\r\n?|\n/).forEach(enqueueScan);
     inputRef.current?.focus();
   }
 
@@ -149,17 +148,24 @@ export function Scanner({
       </div>
       <form className="scanner-form" onSubmit={handleSubmit}>
         <FormField id="scan-ean" label={t("scan.title")} labelClassName="visually-hidden">
-          <input
+          <textarea
             autoComplete="off"
             autoFocus
+            data-1p-ignore
             inputMode="numeric"
             name="ean"
             readOnly={paused}
             ref={inputRef}
+            rows={1}
             spellCheck={false}
-            type="text"
-            value={ean}
-            onChange={(event) => setEan(event.target.value)}
+            value={scannerInput}
+            wrap="off"
+            onChange={(event) => setScannerInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }}
           />
         </FormField>
         <Button type="submit" className="scanner-form__submit" disabled={paused}>{t("scan.submit")}</Button>

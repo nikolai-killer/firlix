@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n/LocaleContext";
 import { Scanner } from "./Scanner";
@@ -32,8 +33,7 @@ const matched = (ean: string, requestId: string) => ({
 
 function enterCode(input: HTMLElement, ean: string) {
   fireEvent.change(input, { target: { value: ean } });
-  fireEvent.keyDown(input, { key: "Enter", code: "Enter", charCode: 13 });
-  fireEvent.submit(input.closest("form")!);
+  fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
 }
 
 describe("Scanner", () => {
@@ -62,6 +62,11 @@ describe("Scanner", () => {
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     expect(screen.queryByText("Scan a code and press Enter. Leading zeroes are kept.")).not.toBeInTheDocument();
     expect(document.querySelector(".scanner-feedback-region")).not.toBeInTheDocument();
+  });
+
+  it("tells 1Password to ignore the barcode field", () => {
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} /></LocaleProvider>);
+    expect(screen.getByRole("textbox", { name: "Scan a barcode" })).toHaveAttribute("data-1p-ignore");
   });
 
   it("uses a compact feedback region while a scan moves from pending to matched", async () => {
@@ -160,6 +165,65 @@ describe("Scanner", () => {
     expect(screen.getByRole("textbox")).toHaveFocus();
   });
 
+  it("pastes multiple lines without submitting and queues each barcode in order on click", async () => {
+    let finishFirst!: (response: Response) => void;
+    const ean = "0001234567890";
+    const first = matched(ean, "first");
+    const repeat = matched(ean, "repeat");
+    const unknown = { ...first.record, id: "unknown", ean: "0009876543210", status: "not_found" };
+    const ambiguous = { ...first.record, id: "ambiguous", ean: "0001234567891", status: "ambiguous" };
+    const quantity = { ...repeat.record, id: "quantity", ean: "105", status: "quantity_set", quantityAfterScan: 10 };
+    vi.mocked(fetch)
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { finishFirst = resolve; }))
+      .mockResolvedValueOnce(jsonResponse({ record: unknown }))
+      .mockResolvedValueOnce(jsonResponse({ record: ambiguous }))
+      .mockResolvedValueOnce(jsonResponse(repeat))
+      .mockResolvedValueOnce(jsonResponse({ record: quantity }));
+    const onRecord = vi.fn();
+    const onUnsuccessfulScan = vi.fn();
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
+    const input = screen.getByRole("textbox");
+    await user.paste(`  ${ean} \r\n \r\n${unknown.ean}\n${ambiguous.ean}\n${ean}\r${quantity.ean}`);
+    expect(input).toHaveValue(`  ${ean} \n \n${unknown.ean}\n${ambiguous.ean}\n${ean}\n${quantity.ean}`);
+    expect(fetch).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: /^Scan/ }));
+    expect(input).toHaveValue("");
+    expect(input).toHaveFocus();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    finishFirst(jsonResponse(first));
+
+    await waitFor(() => expect(onRecord).toHaveBeenCalledTimes(5));
+    const requests = vi.mocked(fetch).mock.calls.map(([, options]) => JSON.parse(String(options?.body)));
+    expect(requests.map(({ ean }) => ean)).toEqual([ean, unknown.ean, ambiguous.ean, ean, quantity.ean]);
+    expect(new Set(requests.map(({ requestId }) => requestId)).size).toBe(5);
+    expect(requests[4]).toMatchObject({ targetScanId: repeat.record.id });
+    expect(onRecord.mock.calls.map(([record]) => record.status)).toEqual([
+      "matched", "not_found", "ambiguous", "matched", "quantity_set",
+    ]);
+    expect(onUnsuccessfulScan).toHaveBeenCalledTimes(2);
+  });
+
+  it("inserts a line with Shift+Enter and submits the whole field with Enter", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(matched("6001", "first")))
+      .mockResolvedValueOnce(jsonResponse(matched("6002", "second")));
+    const onRecord = vi.fn();
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord} /></LocaleProvider>);
+    const input = screen.getByRole("textbox");
+
+    await user.type(input, "6001{Shift>}{Enter}{/Shift}6002");
+    expect(input).toHaveValue("6001\n6002");
+    expect(fetch).not.toHaveBeenCalled();
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(onRecord.mock.calls.map(([record]) => record.ean)).toEqual(["6001", "6002"]));
+    expect(input).toHaveValue("");
+    expect(input).toHaveFocus();
+  });
+
   it("shows an explicit not-saved rescan message after a 503 and never retries automatically", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       jsonResponse({ code: "database_unavailable", message: "Service unavailable.", details: null }, 503),
@@ -181,14 +245,17 @@ describe("Scanner", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("plays the failure sound for queued scans that are discarded after a request fails", async () => {
-    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  it("keeps completed scans but discards the unsent lines after a request fails", async () => {
+    const first = matched("0001234567890", "first");
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(first))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const onRecord = vi.fn();
     const onUnsuccessfulScan = vi.fn();
-    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={vi.fn()} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
+    render(<LocaleProvider initialLocale="en"><Scanner sessionId="session-1" csrfToken="csrf" onRecord={onRecord} onUnsuccessfulScan={onUnsuccessfulScan} /></LocaleProvider>);
     const input = screen.getByRole("textbox");
 
-    enterCode(input, "000321");
-    enterCode(input, "000654");
+    enterCode(input, `${first.record.ean}\n000321\n000654`);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/some scans weren't sent.*check your connection/i);
     expect(screen.queryByText("Show error details")).not.toBeInTheDocument();
@@ -197,7 +264,9 @@ describe("Scanner", () => {
       unsentEans: ["000654"],
     }));
     expect(onUnsuccessfulScan).toHaveBeenCalledTimes(2);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(onRecord).toHaveBeenCalledExactlyOnceWith(first.record, first.itemSummary);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(input).toHaveValue("");
   });
 
   it("plays the error sound when the backend cannot be reached", async () => {
