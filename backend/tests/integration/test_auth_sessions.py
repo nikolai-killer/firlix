@@ -346,6 +346,23 @@ def test_password_hash_cli_prints_only_argon2id_hash(
     assert len(output.splitlines()) == 1
 
 
+def test_clearing_supplier_items_requires_login_and_csrf(client, browser_headers, db_session):
+    supplier = make_company(db_session)
+    make_catalog_item(db_session, supplier)
+    db_session.commit()
+    path = f"/api/v1/companies/{supplier.id}/items"
+
+    assert client.delete(path, headers=browser_headers).status_code == 401
+    logged_in = login(client, browser_headers)
+    assert logged_in.status_code == 200
+    assert client.delete(path, headers=browser_headers).status_code == 403
+    assert len(client.get(path).json()) == 1
+
+    headers = {**browser_headers, "X-CSRF-Token": logged_in.json()["csrfToken"]}
+    assert client.delete(path, headers=headers).status_code == 204
+    assert client.get(path).json() == []
+
+
 def test_real_authenticated_requests_keep_service_transactions_clean(
     client: TestClient,
     browser_headers: dict[str, str],

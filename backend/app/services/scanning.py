@@ -115,7 +115,7 @@ def _lookup_item(db: Session, scan: ScanRecord) -> None:
     multiplier = Decimal("1") - company.discount_percent / Decimal("100")
     scan.status = "matched"
     scan.units = 1
-    scan.catalog_item_id = item.id
+    scan.catalog_item_id = item.inventory_item_id
     scan.company_name_at_scan = company.name
     scan.article_number_at_scan = item.article_number
     scan.description_at_scan = item.description

@@ -183,7 +183,7 @@ def test_company_and_item_updates_report_uniqueness_conflicts(catalog_api, brows
     assert patch_item.json()["nettoPrice"] == "0.00"
 
 
-def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts(
+def test_item_delete_removes_item_but_keeps_inventory_history(
     catalog_api, browser_headers, db_session
 ):
     api = catalog_api
@@ -234,6 +234,9 @@ def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts
     )
     assert summary_before_delete.status_code == 200
     assert [row["description"] for row in summary_before_delete.json()] == ["Historical item", "Remaining item"]
+    export_url = f"/api/v1/sessions/{inventory_session.id}/export.csv"
+    export_before_delete = api.get(export_url, headers=browser_headers)
+    assert export_before_delete.status_code == 200
 
     deleted_item = api.delete(
         f"/api/v1/items/{item.id}", headers=_mutation_headers(browser_headers)
@@ -257,7 +260,7 @@ def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts
 
     db_session.expire_all()
     assert db_session.scalar(select(CatalogItem.id).where(CatalogItem.id == item_id)) is None
-    assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == matched_scan_id)) is None
+    assert db_session.get(ScanRecord, matched_scan_id) is not None
     assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == remaining_scan_id)) == remaining_scan_id
     assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == unmatched_scan_id)) == unmatched_scan_id
     assert db_session.scalar(select(ScanRecord.id).where(ScanRecord.id == ambiguous_scan_id)) == ambiguous_scan_id
@@ -265,28 +268,25 @@ def test_item_delete_removes_item_and_matched_scans_but_keeps_unmatched_attempts
     summary_response = api.get(
         f"/api/v1/sessions/{inventory_session.id}/items", headers=browser_headers
     )
-    export_response = api.get(
-        f"/api/v1/sessions/{inventory_session.id}/export.csv", headers=browser_headers
-    )
+    export_response = api.get(export_url, headers=browser_headers)
     activity_response = api.get(
         f"/api/v1/sessions/{inventory_session.id}/scans", headers=browser_headers
     )
 
     assert summary_response.status_code == 200
-    assert [row["description"] for row in summary_response.json()] == ["Remaining item"]
-    assert summary_response.json()[0]["count"] == 1
+    assert summary_response.json() == summary_before_delete.json()
     assert export_response.status_code == 200
-    assert "Remaining item" in export_response.text
-    assert "Historical item" not in export_response.text
+    assert export_response.content == export_before_delete.content
     statuses = [entry["status"] for entry in activity_response.json()]
-    assert statuses.count("matched") == 1
+    assert statuses.count("matched") == 2
     assert statuses.count("not_found") == 2
     assert statuses.count("ambiguous") == 1
     assert statuses[0] == "not_found"
 
 
-def test_company_delete_removes_items_and_matched_history_but_retains_unresolved_attempts(
-    catalog_api, browser_headers, db_session
+@pytest.mark.parametrize("keep_supplier", [True, False], ids=["clear-items", "delete-supplier"])
+def test_removing_a_suppliers_catalog_keeps_inventory_history(
+    catalog_api, browser_headers, db_session, keep_supplier,
 ):
     api = catalog_api
     company = make_company(db_session, name="Deleted supplier")
@@ -347,40 +347,163 @@ def test_company_delete_removes_items_and_matched_history_but_retains_unresolved
         "Remaining item",
     }
 
-    deleted_supplier = api.delete(
-        f"/api/v1/companies/{company_id}",
-        headers=_mutation_headers(browser_headers),
-    )
-    assert deleted_supplier.status_code == 204
-    assert deleted_supplier.content == b""
+    session_url = f"/api/v1/sessions/{inventory_session.id}"
+    export_before_delete = api.get(f"{session_url}/export.csv", headers=browser_headers)
+    history_before_delete = api.get(f"{session_url}/scans", headers=browser_headers)
+    session_before_delete = api.get(session_url, headers=browser_headers)
+    assert export_before_delete.status_code == history_before_delete.status_code == session_before_delete.status_code == 200
+
+    endpoint = f"/api/v1/companies/{company_id}"
+    if keep_supplier:
+        endpoint += "/items"
+    deleted = api.delete(endpoint, headers=_mutation_headers(browser_headers))
+    assert deleted.status_code == 204, deleted.text
+    assert deleted.content == b""
 
     listed_suppliers = api.get("/api/v1/companies", headers=browser_headers)
     assert listed_suppliers.status_code == 200
-    assert [row["name"] for row in listed_suppliers.json()] == ["Remaining supplier"]
+    expected_counts = {"Remaining supplier": 1}
+    if keep_supplier:
+        expected_counts["Deleted supplier"] = 0
+        assert api.get(endpoint, headers=browser_headers).json() == []
+        assert api.delete(endpoint, headers=_mutation_headers(browser_headers)).status_code == 204
+    assert {row["name"]: row["itemCount"] for row in listed_suppliers.json()} == expected_counts
 
     db_session.expire_all()
-    assert db_session.get(Company, company_id) is None
+    assert (db_session.get(Company, company_id) is not None) == keep_supplier
     assert all(db_session.get(CatalogItem, item_id) is None for item_id in deleted_item_ids)
     assert db_session.get(CatalogItem, remaining_item_id) is not None
-    assert all(db_session.get(ScanRecord, scan_id) is None for scan_id in deleted_scan_ids)
+    assert all(db_session.get(ScanRecord, scan_id) is not None for scan_id in deleted_scan_ids)
     assert db_session.get(ScanRecord, remaining_scan_id) is not None
     assert db_session.get(ScanRecord, not_found_scan_id) is not None
     assert db_session.get(ScanRecord, ambiguous_scan_id) is not None
 
-    summary_after_delete = api.get(
-        f"/api/v1/sessions/{inventory_session.id}/items",
-        headers=browser_headers,
+    for path, before in (
+        (session_url, session_before_delete),
+        (f"{session_url}/items", summary_before_delete),
+        (f"{session_url}/scans", history_before_delete),
+        (f"{session_url}/export.csv", export_before_delete),
+    ):
+        after = api.get(path, headers=browser_headers)
+        assert after.status_code == 200
+        assert after.content == before.content
+
+
+@pytest.mark.parametrize("clear_catalog", [False, True], ids=["single-delete", "clear-items"])
+def test_supplier_reimport_continues_inventory_counts(
+    catalog_api, browser_headers, db_session, clear_catalog,
+):
+    api = catalog_api
+    headers = _mutation_headers(browser_headers)
+    supplier = make_company(db_session, name="History supplier")
+    item = make_catalog_item(
+        db_session, supplier, article_number="0001", ean="05001",
+        description="Original description", netto_price=Decimal("2.00"),
     )
-    scan_history = api.get(
-        f"/api/v1/sessions/{inventory_session.id}/scans",
-        headers=browser_headers,
-    )
-    assert summary_after_delete.status_code == 200
-    assert [row["description"] for row in summary_after_delete.json()] == ["Remaining item"]
-    assert summary_after_delete.json()[0]["count"] == 1
-    assert scan_history.status_code == 200
-    assert {row["status"] for row in scan_history.json()} == {"matched", "not_found", "ambiguous"}
-    assert len(scan_history.json()) == 3
+    session = make_inventory_session(db_session)
+    db_session.commit()
+    catalog_url = f"/api/v1/companies/{supplier.id}"
+    session_url = f"/api/v1/sessions/{session.id}"
+    scanner_id = str(uuid.uuid4())
+
+    def scan(ean, target=None, *, url=session_url):
+        response = api.post(f"{url}/scans", headers=headers, json={
+            "requestId": str(uuid.uuid4()), "ean": ean, "scannerId": scanner_id, "targetScanId": target,
+        })
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def import_session(csv):
+        return api.post(
+            "/api/v1/sessions/import", data={"name": "Restored count"},
+            files={"file": ("export.csv", csv, "text/csv")}, headers=headers,
+        )
+
+    first = scan(item.ean)["record"]
+    quantity = scan("50", first["id"])
+    assert quantity["record"]["status"] == "quantity_set"
+    assert quantity["itemSummary"]["count"] == 5
+    history = api.get(f"{session_url}/scans", headers=headers).json()
+    export = api.get(f"{session_url}/export.csv", headers=headers).content
+    imported = import_session(export)
+    assert imported.status_code == 201, imported.text
+    imported_url = f"/api/v1/sessions/{imported.json()['id']}"
+
+    delete_url = f"{catalog_url}/items" if clear_catalog else f"/api/v1/items/{item.id}"
+    assert api.delete(delete_url, headers=headers).status_code == 204
+    assert api.get(f"{session_url}/scans", headers=headers).json() == history
+    assert api.get(f"{session_url}/export.csv", headers=headers).content == export
+    assert api.get(f"{imported_url}/export.csv", headers=headers).content == export
+    assert import_session(export).status_code == 422
+
+    retried = api.post(f"{session_url}/scans", headers=headers, json={
+        "requestId": first["requestId"], "ean": item.ean, "scannerId": scanner_id,
+    })
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["record"]["id"] == first["id"]
+    assert api.get(f"{session_url}/scans", headers=headers).json() == history
+
+    restored = api.post(f"{catalog_url}/imports/commit", headers=headers, json={
+        "rows": [{
+            "lineNumber": 2, "articleNumber": item.article_number, "ean": item.ean,
+            "description": "Updated description", "nettoPrice": "3.00",
+        }],
+    })
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["acceptedCount"] == 1
+    [new_catalog_item] = api.get(f"{catalog_url}/items", headers=headers).json()
+    assert new_catalog_item["id"] != str(item.id)
+    assert api.get(f"{session_url}/export.csv", headers=headers).content == export
+
+    for url in (session_url, imported_url):
+        continued = scan(item.ean, url=url)
+        assert continued["itemSummary"]["catalogItemId"] == str(item.id)
+        [row] = api.get(f"{url}/items", headers=headers).json()
+        assert (row["count"], row["unitPrice"], row["summedPrice"]) == (6, "Varies", "13.00")
+        assert row["description"] == "Updated description"
+
+    updated_export = api.get(f"{session_url}/export.csv", headers=headers).content
+    imported_again = import_session(updated_export)
+    assert imported_again.status_code == 201, imported_again.text
+    continued = scan(item.ean, url=f"/api/v1/sessions/{imported_again.json()['id']}")
+    assert continued["itemSummary"]["count"] == 7
+    assert continued["itemSummary"]["summedPrice"] == "16.00"
+
+    corrected = api.post(f"{session_url}/items/{item.id}/corrections", headers=headers, json={
+        "requestId": str(uuid.uuid4()), "quantity": 2,
+    })
+    assert corrected.status_code == 204, corrected.text
+    [row] = api.get(f"{session_url}/items", headers=headers).json()
+    assert (row["count"], row["unitPrice"], row["summedPrice"]) == (4, "2.00", "8.00")
+
+
+@pytest.mark.parametrize("field,value", [("ean", "05002"), ("articleNumber", "A2")])
+def test_recreating_a_catalog_item_requires_both_keys_to_continue_a_count(
+    catalog_api, browser_headers, db_session, field, value,
+):
+    api = catalog_api
+    headers = _mutation_headers(browser_headers)
+    supplier = make_company(db_session)
+    item = make_catalog_item(db_session, supplier, article_number="A1", description="Old", ean="05001")
+    session = make_inventory_session(db_session)
+    make_scan(db_session, session, item=item, status="matched", unit_price=item.netto_price)
+    db_session.commit()
+
+    assert api.delete(f"/api/v1/items/{item.id}", headers=headers).status_code == 204
+    recreated = api.post(f"/api/v1/companies/{supplier.id}/items", headers=headers, json={
+        "articleNumber": item.article_number, "ean": item.ean, "description": "New", "nettoPrice": "10.00",
+        field: value,
+    })
+    assert recreated.status_code == 201, recreated.text
+    session_url = f"/api/v1/sessions/{session.id}"
+    scan = api.post(f"{session_url}/scans", headers=headers, json={
+        "requestId": str(uuid.uuid4()), "ean": recreated.json()["ean"],
+    })
+    assert scan.status_code == 200, scan.text
+    assert scan.json()["record"]["status"] == "matched"
+    summary = api.get(f"{session_url}/items", headers=headers)
+    assert summary.status_code == 200
+    assert {row["description"]: row["count"] for row in summary.json()} == {"Old": 1, "New": 1}
 
 
 def test_import_preview_reports_each_line_and_does_not_write_catalog(

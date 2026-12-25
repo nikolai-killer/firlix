@@ -1,13 +1,14 @@
 from decimal import Decimal, ROUND_FLOOR
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.errors import AppError
 from app.core.localization import translate
-from app.models import CatalogItem, Company, ScanRecord
+from app.models import CatalogItem, Company, RetiredCatalogItemIdentity
 from app.schemas.catalog import CatalogItemCreate, CatalogItemPatch, CompanyCreate, CompanyPatch
 
 
@@ -85,8 +86,9 @@ def list_companies(db: Session) -> list[dict]:
     return [_company_payload(db, company) for company in companies]
 
 
-def get_company(db: Session, company_id: uuid.UUID) -> Company:
-    company = db.get(Company, company_id)
+def get_company(db: Session, company_id: uuid.UUID, *, for_update: bool = False) -> Company:
+    # Serialize catalog writes for a supplier so deletion and reimport agree on its identity keys.
+    company = db.get(Company, company_id, with_for_update=for_update)
     if company is None:
         raise _not_found("Company")
     return company
@@ -155,16 +157,37 @@ def update_company(db: Session, company_id: uuid.UUID, payload: CompanyPatch) ->
     return _company_payload(db, company)
 
 
-def permanently_delete_company(db: Session, company_id: uuid.UUID) -> None:
-    company = get_company(db, company_id)
+def _retire_catalog_items(db: Session, condition: ColumnElement[bool]) -> None:
+    retired = RetiredCatalogItemIdentity
+    items = select(
+        CatalogItem.company_id, CatalogItem.article_number, CatalogItem.ean,
+        func.coalesce(CatalogItem.previous_inventory_item_id, CatalogItem.id),
+    ).where(condition)
+    # Prefer the latest inventory identity if an in-place edit reused a retired key.
+    db.execute(delete(retired).where(items.where(
+        CatalogItem.company_id == retired.company_id,
+        CatalogItem.article_number == retired.article_number,
+        CatalogItem.ean == retired.ean,
+    ).exists()).execution_options(synchronize_session=False))
+    db.execute(insert(retired).from_select(
+        ["company_id", "article_number", "ean", "inventory_item_id"], items,
+    ))
+    db.execute(delete(CatalogItem).where(condition))
+
+
+def permanently_delete_company_items(db: Session, company_id: uuid.UUID) -> None:
     try:
-        db.execute(
-            delete(ScanRecord).where(
-                ScanRecord.catalog_item_id.in_(
-                    select(CatalogItem.id).where(CatalogItem.company_id == company_id)
-                )
-            )
-        )
+        get_company(db, company_id, for_update=True)
+        _retire_catalog_items(db, CatalogItem.company_id == company_id)
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+
+def permanently_delete_company(db: Session, company_id: uuid.UUID) -> None:
+    try:
+        company = get_company(db, company_id, for_update=True)
         db.execute(delete(CatalogItem).where(CatalogItem.company_id == company_id))
         db.delete(company)
         db.commit()
@@ -189,10 +212,30 @@ def _assert_item_unique(
         raise _conflict("catalog.conflict.ean")
 
 
+def new_catalog_item(
+    db: Session, *, company_id: uuid.UUID, article_number: str,
+    description: str, ean: str, netto_price: Decimal,
+) -> CatalogItem:
+    """Create a fresh catalog row, reusing only the retired inventory identity."""
+    retired = db.get(RetiredCatalogItemIdentity, (company_id, article_number, ean))
+    item = CatalogItem(
+        company_id=company_id,
+        article_number=article_number,
+        description=description,
+        ean=ean,
+        netto_price=netto_price,
+        previous_inventory_item_id=retired.inventory_item_id if retired else None,
+    )
+    db.add(item)
+    if retired is not None:
+        db.delete(retired)
+    return item
+
+
 def create_catalog_item(
     db: Session, company_id: uuid.UUID, payload: CatalogItemCreate
 ) -> CatalogItem:
-    get_company(db, company_id)
+    get_company(db, company_id, for_update=True)
     _validate_item_values(
         article_number=payload.article_number,
         description=payload.description,
@@ -205,15 +248,15 @@ def create_catalog_item(
         article_number=payload.article_number,
         ean=payload.ean,
     )
-    item = CatalogItem(
-        company_id=company_id,
-        article_number=payload.article_number,
-        description=payload.description,
-        ean=payload.ean,
-        netto_price=payload.netto_price,
-    )
-    db.add(item)
     try:
+        item = new_catalog_item(
+            db,
+            company_id=company_id,
+            article_number=payload.article_number,
+            description=payload.description,
+            ean=payload.ean,
+            netto_price=payload.netto_price,
+        )
         db.flush()
         db.commit()
         db.refresh(item)
@@ -226,12 +269,20 @@ def create_catalog_item(
     return item
 
 
+def _get_item_for_write(db: Session, item_id: uuid.UUID) -> CatalogItem:
+    company_id = db.scalar(select(CatalogItem.company_id).where(CatalogItem.id == item_id))
+    if company_id is None or db.get(Company, company_id, with_for_update=True) is None:
+        raise _not_found("Catalog item")
+    item = db.get(CatalogItem, item_id, populate_existing=True)
+    if item is None:
+        raise _not_found("Catalog item")
+    return item
+
+
 def update_catalog_item(
     db: Session, item_id: uuid.UUID, payload: CatalogItemPatch
 ) -> CatalogItem:
-    item = db.get(CatalogItem, item_id)
-    if item is None:
-        raise _not_found("Catalog item")
+    item = _get_item_for_write(db, item_id)
     updates = payload.model_dump(exclude_unset=True, by_alias=False)
     if any(value is None for value in updates.values()):
         raise AppError(422, "validation_error", translate("catalog.item_fields_null"))
@@ -267,12 +318,9 @@ def update_catalog_item(
 
 
 def permanently_delete_catalog_item(db: Session, item_id: uuid.UUID) -> None:
-    item = db.get(CatalogItem, item_id)
-    if item is None:
-        raise _not_found("Catalog item")
     try:
-        db.execute(delete(ScanRecord).where(ScanRecord.catalog_item_id == item_id))
-        db.delete(item)
+        _get_item_for_write(db, item_id)
+        _retire_catalog_items(db, CatalogItem.id == item_id)
         db.commit()
     except SQLAlchemyError:
         db.rollback()

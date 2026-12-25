@@ -10,7 +10,7 @@ The company name associated with the Firlix product. It is distinct from a **Sup
 A business that provides catalog data for products handled by Firlix. The domain term is **Supplier**; “Company” is a code-level name.
 
 ## Catalog item
-A supplier-associated product record used to identify a product during an inventory-count session. Its identifying details include an article number and EAN.
+A supplier-associated product record identified by its article number and EAN. A reintroduced item with the same supplier, article number, and EAN continues the existing count in an inventory-count session.
 
 ## Inventory-count session
 A named unit of work in which an operator counts inventory. Its item counts are not a persistent stock-on-hand balance.
@@ -28,7 +28,7 @@ One barcode submission during an inventory-count session. Re-scanning the same b
 The removal of the most recent scan attempt from an inventory-count session, reversing its effect on the count, if any. Each undo removes one attempt, even when the same barcode was scanned repeatedly.
 
 ## Matched scan
-An item lookup that resolved to one catalog item. It contributes one unit to the item's count unless adjusted by a quantity scan or count correction.
+An item lookup that resolved to one catalog item at the time of scanning and remains a match even if the catalog item or supplier is later deleted. It contributes one unit to the item's count unless adjusted by a quantity scan or count correction.
 
 ## Quantity barcode
 A barcode that represents a quantity for a preceding matched scan rather than identifying a catalog item.

@@ -331,7 +331,7 @@ describe("AuthenticatedApp", () => {
 
     expect(window.location.pathname).toBe("/catalog");
     let dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
-    expect(dialog).toHaveTextContent(/north star books.*catalog items.*matched scan history.*session-summary counts.*cannot be undone/i);
+    expect(dialog).toHaveTextContent(/north star books.*catalog items.*existing inventory sessions are unchanged.*cannot be undone/i);
     await user.click(within(dialog).getByRole("button", { name: "Keep supplier" }));
     expect(window.location.pathname).toBe("/catalog");
     expect(screen.getByRole("link", { name: "North Star Books" })).toBeInTheDocument();
@@ -360,7 +360,7 @@ describe("AuthenticatedApp", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/catalog"));
     expect(deleteRequests).toEqual(["company-north-star", "company-lantern"]);
     expect(screen.queryByRole("link", { name: /little lantern/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/supplier.*matched scan history.*session-summary counts.*permanently deleted/i)).toBeInTheDocument();
+    expect(screen.getByText(/supplier and its catalog items permanently deleted/i)).toBeInTheDocument();
   });
 
   it("keeps a supplier visible and reports a clear error when deletion fails", async () => {

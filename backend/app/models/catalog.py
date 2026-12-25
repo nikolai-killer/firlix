@@ -47,5 +47,24 @@ class CatalogItem(Base):
     netto_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    previous_inventory_item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
 
     company: Mapped[Company] = relationship(back_populates="items")
+
+    @property
+    def inventory_item_id(self) -> uuid.UUID:
+        return self.previous_inventory_item_id or self.id
+
+
+class RetiredCatalogItemIdentity(Base):
+    """Keep only the key needed to continue a count after a catalog item is reimported."""
+
+    __tablename__ = "retired_catalog_item_identities"
+
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("companies.id", name="fk_retired_catalog_identity_company", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    article_number: Mapped[str] = mapped_column(String(160), primary_key=True)
+    ean: Mapped[str] = mapped_column(String(64), primary_key=True)
+    inventory_item_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)

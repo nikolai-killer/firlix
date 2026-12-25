@@ -10,6 +10,7 @@ from app.services.catalog import (
     _assert_item_unique,
     _validate_item_values,
     get_company,
+    new_catalog_item,
 )
 
 
@@ -35,12 +36,12 @@ def commit_import(
     db: Session, company_id, rows: list[ImportCommitRow]
 ) -> dict:
     """Revalidate and apply import rows atomically, reporting row conflicts."""
-    get_company(db, company_id)
     outcomes: list[ImportPreviewRow] = []
     accepted_eans: dict[str, int] = {}
     seen_line_numbers: set[int] = set()
 
     try:
+        get_company(db, company_id, for_update=True)
         for row in rows:
             if row.line_number in seen_line_numbers:
                 outcomes.append(_rejected(row, translate("imports.repeated_line")))
@@ -87,14 +88,14 @@ def commit_import(
                 continue
 
             if existing is None:
-                item = CatalogItem(
+                new_catalog_item(
+                    db,
                     company_id=company_id,
                     article_number=row.article_number,
                     description=row.description,
                     ean=row.ean,
                     netto_price=row.netto_price,
-                    )
-                db.add(item)
+                )
             else:
                 existing.description = row.description
                 existing.ean = row.ean

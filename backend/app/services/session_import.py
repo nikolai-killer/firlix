@@ -46,7 +46,7 @@ def import_session_csv(db: Session, name: str, content: bytes) -> SessionRespons
         for row, (item, supplier) in zip(rows, matches, strict=True):
             db.add(ImportedStartingCount(
                 session_id=inventory_session.id,
-                catalog_item_id=item.id,
+                catalog_item_id=item.inventory_item_id,
                 company_name=supplier.name,
                 article_number=item.article_number,
                 ean=item.ean,

@@ -72,6 +72,10 @@ export function deleteCompany(companyId: string, csrfToken: string): Promise<voi
   return apiRequest<void>(`/companies/${encodeURIComponent(companyId)}`, { method: "DELETE" }, csrfToken);
 }
 
+export function deleteCompanyItems(companyId: string, csrfToken: string): Promise<void> {
+  return apiRequest<void>(`/companies/${encodeURIComponent(companyId)}/items`, { method: "DELETE" }, csrfToken);
+}
+
 export function createItem(companyId: string, values: ImportValues, csrfToken: string): Promise<CatalogItem> {
   return apiRequest<CatalogItem>(`/companies/${encodeURIComponent(companyId)}/items`, {
     method: "POST",

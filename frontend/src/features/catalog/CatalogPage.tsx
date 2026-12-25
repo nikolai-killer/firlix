@@ -5,7 +5,7 @@ import { Button } from "../../components/Button";
 import { useLocale } from "../../i18n/LocaleContext";
 import { catalogMessage, displayMessage, serverMessage, type LocalizedMessage } from "../../i18n/messageState";
 import { CompanyForm } from "./CompanyForm";
-import { deleteCompany, listCompanies, listCompanyItems } from "./catalogApi";
+import { deleteCompany, deleteCompanyItems, listCompanies, listCompanyItems } from "./catalogApi";
 import { ImportPanel, type ImportSummary } from "./ImportPanel";
 import { ItemTable } from "./ItemTable";
 import { parseCatalogRoute } from "./catalogRoutes";
@@ -54,22 +54,30 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   const [companiesLoaded, setCompaniesLoaded] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
   const [removingCompany, setRemovingCompany] = useState(false);
+  const [removingCompanyItems, setRemovingCompanyItems] = useState(false);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteCompanyId, setDeleteCompanyId] = useState<string | null>(null);
+  const [deleteCompanyItemsId, setDeleteCompanyItemsId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteCompanyItemsOpen, setDeleteCompanyItemsOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<LocalizedMessage | null>(null);
+  const [deleteCompanyItemsError, setDeleteCompanyItemsError] = useState<LocalizedMessage | null>(null);
   const [error, setError] = useState<LocalizedMessage | null>(null);
   const [status, setStatus] = useState<LocalizedMessage | null>(null);
   const addDialogRef = useRef<HTMLDialogElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const itemsDialogRef = useRef<HTMLDialogElement>(null);
   const dialogWasOpen = useRef(false);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const deleteItemsTriggerRef = useRef<HTMLButtonElement>(null);
   const sortedCompanies = useMemo(() => sortCompaniesByPriority(companies), [companies]);
   const selectedCompany = useMemo(
     () => sortedCompanies.find((company) => company.id === selectedCompanyId) ?? null,
     [sortedCompanies, selectedCompanyId],
   );
+  const detailCompanyId = selectedCompany?.id;
   const companyToDelete = companies.find((company) => company.id === deleteCompanyId) ?? null;
+  const companyItemsToDelete = companies.find((company) => company.id === deleteCompanyItemsId) ?? null;
   const defaultPriority = useMemo(() => nextDefaultPriority(sortedCompanies), [sortedCompanies]);
   const missingSupplier = companiesLoaded && selectedCompanyId !== null && !selectedCompany;
 
@@ -116,6 +124,27 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
   }, [deleteDialogOpen]);
 
   useEffect(() => {
+    const dialog = itemsDialogRef.current;
+    if (!dialog) return;
+
+    if (deleteCompanyItemsOpen) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      }
+      dialog.focus();
+    } else if (dialog.open) {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+      const trigger = deleteItemsTriggerRef.current;
+      if (trigger?.isConnected) {
+        if (trigger.disabled) trigger.closest("tr")?.querySelector("a")?.focus();
+        else trigger.focus();
+      }
+    }
+  }, [deleteCompanyItemsOpen]);
+
+  useEffect(() => {
     function restoreSupplierFromHistory() {
       setSelectedCompanyId(supplierIdFromLocation());
       setImportSummary(null);
@@ -131,8 +160,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     listCompanies()
       .then((result) => {
         if (!active) return;
-        const ordered = sortCompaniesByPriority(result);
-        setCompanies(ordered);
+        setCompanies(sortCompaniesByPriority(result));
         setCompaniesLoaded(true);
         setSelectedCompanyId(supplierIdFromLocation());
       })
@@ -150,15 +178,17 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
 
   useEffect(() => {
     let active = true;
-    if (!selectedCompany) {
+    if (!detailCompanyId) {
       setItems([]);
       setLoadingItems(false);
-      return () => { active = false; };
+      return;
     }
     setLoadingItems(true);
-    listCompanyItems(selectedCompany.id)
+    listCompanyItems(detailCompanyId)
       .then((result) => {
-        if (active) setItems(result);
+        if (!active) return;
+        setItems(result);
+        setCompanyItemCount(detailCompanyId, result.length);
       })
       .catch((reason: unknown) => {
         if (!active) return;
@@ -170,14 +200,22 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         if (active) setLoadingItems(false);
       });
     return () => { active = false; };
-  }, [selectedCompanyId, selectedCompany?.id, itemReload]);
+  }, [detailCompanyId, itemReload]);
 
   const reloadItems = useCallback(() => setItemReload((current) => current + 1), []);
+
+  function setCompanyItemCount(companyId: string, itemCount: number) {
+    setCompanies((current) => current.map((company) => company.id === companyId
+      ? { ...company, itemCount: Math.max(0, itemCount) }
+      : company));
+  }
 
   function handleImportResult(summary: ImportSummary | null) {
     if (supplierIdFromLocation() !== selectedCompanyId) return;
     setImportSummary(summary);
-    if (summary) reloadItems();
+    if (summary && selectedCompany) {
+      reloadItems();
+    }
   }
 
   function requestCompanyDeletion(company: Company, trigger: HTMLButtonElement) {
@@ -187,11 +225,26 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
     setDeleteDialogOpen(true);
   }
 
+  function requestCompanyItemsDeletion(company: Company, trigger: HTMLButtonElement) {
+    if (company.itemCount <= 0 || removingCompanyItems) return;
+    deleteItemsTriggerRef.current = trigger;
+    setDeleteCompanyItemsId(company.id);
+    setDeleteCompanyItemsError(null);
+    setDeleteCompanyItemsOpen(true);
+  }
+
   function cancelCompanyDeletion() {
     if (removingCompany) return;
     setDeleteDialogOpen(false);
     setDeleteCompanyId(null);
     setDeleteError(null);
+  }
+
+  function cancelCompanyItemsDeletion() {
+    if (removingCompanyItems) return;
+    setDeleteCompanyItemsOpen(false);
+    setDeleteCompanyItemsId(null);
+    setDeleteCompanyItemsError(null);
   }
 
   async function deletePendingCompany() {
@@ -219,6 +272,30 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
         : catalogMessage("catalog.error.deleteCompany"));
     } finally {
       setRemovingCompany(false);
+    }
+  }
+
+  async function deletePendingCompanyItems() {
+    const company = companyItemsToDelete;
+    if (!company || removingCompanyItems) return;
+
+    setRemovingCompanyItems(true);
+    setDeleteCompanyItemsError(null);
+    setError(null);
+    setStatus(null);
+    try {
+      await deleteCompanyItems(company.id, csrfToken);
+      setCompanyItemCount(company.id, 0);
+      if (supplierIdFromLocation() === company.id) reloadItems();
+      setDeleteCompanyItemsOpen(false);
+      setDeleteCompanyItemsId(null);
+      setStatus(catalogMessage("catalog.status.companyItemsDeleted", { name: company.name }));
+    } catch (reason) {
+      setDeleteCompanyItemsError(reason instanceof ApiError
+        ? serverMessage(reason.message, reason.locale, "catalog.error.deleteCompanyItems")
+        : catalogMessage("catalog.error.deleteCompanyItems"));
+    } finally {
+      setRemovingCompanyItems(false);
     }
   }
 
@@ -316,6 +393,7 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
                 <thead>
                   <tr>
                     <th scope="col">{t("catalog.overview.column.supplier")}</th>
+                    <th scope="col" className="numeric">{t("catalog.overview.column.items")}</th>
                     <th scope="col" className="numeric">{t("catalog.overview.column.priority")}</th>
                     <th scope="col" className="numeric">{t("catalog.overview.column.discount")}</th>
                     <th scope="col" className="supplier-overview__action-cell">
@@ -333,10 +411,19 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
                       <th scope="row">
                         <a className="supplier-overview__link" href={supplierDetailPath(company.id)}>{company.name}</a>
                       </th>
+                      <td className="numeric">{formatNumber(company.itemCount)}</td>
                       <td className="numeric">{priorityFormat.format(Number(company.priority))}</td>
                       <td className="numeric">{discountFormat.format(Number(company.discountPercent) / 100)}</td>
                       <td>
                         <div className="table-actions">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={removingCompanyItems || company.itemCount === 0}
+                            onClick={(event) => requestCompanyItemsDeletion(company, event.currentTarget)}
+                          >
+                            {t("catalog.companySelect.deleteItems")}
+                          </Button>
                           <TableDeleteButton
                             label={t("catalog.companySelect.delete", { name: company.name })}
                             disabled={removingCompany}
@@ -436,6 +523,40 @@ export function CatalogPage({ csrfToken }: CatalogPageProps) {
             </Button>
             <Button type="button" variant="danger" disabled={removingCompany} onClick={() => void deletePendingCompany()}>
               {removingCompany ? t("catalog.companySelect.deleting") : t("catalog.companySelect.confirmDeleteAction")}
+            </Button>
+          </div>
+        </div>
+      </dialog>
+      <dialog
+        ref={itemsDialogRef}
+        className="confirm-dialog"
+        aria-modal="true"
+        aria-labelledby="delete-company-items-title"
+        aria-describedby="delete-company-items-description"
+        tabIndex={-1}
+        onCancel={(event) => {
+          event.preventDefault();
+          cancelCompanyItemsDeletion();
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) cancelCompanyItemsDeletion();
+        }}
+      >
+        <div className="confirm-dialog__content">
+          <h2 id="delete-company-items-title">{t("catalog.companySelect.confirmDeleteItemsTitle")}</h2>
+          <p id="delete-company-items-description">
+            {companyItemsToDelete && t(
+              companyItemsToDelete.itemCount === 1 ? "catalog.companySelect.confirmDeleteItems.one" : "catalog.companySelect.confirmDeleteItems.other",
+              { name: companyItemsToDelete.name, count: formatNumber(companyItemsToDelete.itemCount) },
+            )}
+          </p>
+          {deleteCompanyItemsError && <p className="form-alert" role="alert">{displayMessage(locale, deleteCompanyItemsError)}</p>}
+          <div className="confirm-dialog__actions">
+            <Button type="button" variant="secondary" disabled={removingCompanyItems} onClick={cancelCompanyItemsDeletion}>
+              {t("catalog.companySelect.cancelDeleteItems")}
+            </Button>
+            <Button type="button" variant="danger" disabled={removingCompanyItems} onClick={() => void deletePendingCompanyItems()}>
+              {removingCompanyItems ? t("catalog.companySelect.deletingItems") : t("catalog.companySelect.confirmDeleteItemsAction")}
             </Button>
           </div>
         </div>

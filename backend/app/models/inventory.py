@@ -47,7 +47,8 @@ class ScanRecord(Base):
     scanned_ean: Mapped[str] = mapped_column(String(64), nullable=False)
     scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     status: Mapped[str] = mapped_column(String(16), nullable=False)
-    catalog_item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("catalog_items.id", ondelete="RESTRICT"), nullable=True)
+    # Historical grouping ID, independent of the lifetime of the catalog row.
+    catalog_item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     company_name_at_scan: Mapped[str | None] = mapped_column(String(200), nullable=True)
     article_number_at_scan: Mapped[str | None] = mapped_column(String(160), nullable=True)
     description_at_scan: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -512,6 +512,7 @@ dialog.supplier-create-dialog { width: min(calc(100% - 32px), 560px); }
 .supplier-overview tbody tr { cursor: pointer; }
 .supplier-overview__link { overflow-wrap: anywhere; }
 .supplier-overview__action-cell { width: 1%; }
+.supplier-overview .table-actions { flex-wrap: nowrap; white-space: nowrap; }
 .catalog-management-grid { display: grid; grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.3fr); align-items: start; gap: 18px; margin-bottom: 18px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; }
 .form-grid--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }

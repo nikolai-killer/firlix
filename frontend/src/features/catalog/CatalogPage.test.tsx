@@ -82,8 +82,8 @@ describe("CatalogPage", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each([
-    { locale: "de", caption: "Lieferanten", columns: ["Lieferant", "Priorität", "Rabatt", "Aktionen"], values: [["1,5", "12,5 %"], ["2", "0 %"], ["9", "15 %"]] },
-    { locale: "en", caption: "Suppliers", columns: ["Supplier", "Priority", "Discount", "Actions"], values: [["1.5", "12.5%"], ["2", "0%"], ["9", "15%"]] },
+    { locale: "de", caption: "Lieferanten", columns: ["Lieferant", "Artikel", "Priorität", "Rabatt", "Aktionen"], values: [["2", "1,5", "12,5 %"], ["0", "2", "0 %"], ["1", "9", "15 %"]] },
+    { locale: "en", caption: "Suppliers", columns: ["Supplier", "Items", "Priority", "Discount", "Actions"], values: [["2", "1.5", "12.5%"], ["0", "2", "0%"], ["1", "9", "15%"]] },
   ] as const)("shows localized Supplier columns in ascending priority order ($locale)", async ({ locale, caption, columns, values }) => {
     mockCatalogFetch();
     render(<LocaleProvider initialLocale={locale}><CatalogPage csrfToken="csrf" /></LocaleProvider>);
@@ -94,7 +94,7 @@ describe("CatalogPage", () => {
     expect(rows.map((row) => within(row).getByRole("rowheader").textContent)).toEqual([
       "North Star Books", "Little Lantern", "Woodland Press",
     ]);
-    expect(rows.map((row) => within(row).getAllByRole("cell").slice(0, 2)
+    expect(rows.map((row) => within(row).getAllByRole("cell").slice(0, 3)
       .map((cell) => cell.textContent?.replace(/\s/g, " ")))).toEqual(values);
   });
 
@@ -152,6 +152,9 @@ describe("CatalogPage", () => {
     expect(panel).not.toContainElement(summary);
     expect(summary.compareDocumentPosition(itemTable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(window.location.pathname).toBe("/catalog/suppliers/company-north-star");
+    await user.click(screen.getByRole("link", { name: "Zurück zu den Lieferanten" }));
+    const supplierRow = screen.getByRole("row", { name: /north star books/i });
+    expect(within(supplierRow).getAllByRole("cell")[0]).toHaveTextContent(/^3$/);
     expect(fetch).toHaveBeenCalledTimes(5);
   });
 
@@ -239,7 +242,7 @@ describe("CatalogPage", () => {
     await user.click(removeButton);
 
     const dialog = screen.getByRole("dialog", { name: /permanently delete this item/i });
-    expect(dialog).toHaveTextContent(/atlas.*matched scan history.*session-summary counts.*cannot be undone/i);
+    expect(dialog).toHaveTextContent(/atlas.*existing inventory sessions are unchanged.*cannot be undone/i);
     await user.click(within(dialog).getByRole("button", { name: /delete item permanently/i }));
 
     expect(fetch).toHaveBeenCalledWith(
@@ -268,6 +271,43 @@ describe("CatalogPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("clears a supplier's articles only after confirmation and keeps the supplier", async () => {
+    mockCatalogFetch();
+    const user = userEvent.setup();
+    render(<LocaleProvider initialLocale="de"><CatalogPage csrfToken="csrf" /></LocaleProvider>);
+
+    const row = await screen.findByRole("row", { name: /north star books/i });
+    const clear = within(row).getByRole("button", { name: "Artikel löschen" });
+    const trash = within(row).getByRole("button", { name: "North Star Books löschen" });
+    expect(within(row).getAllByRole("button")).toEqual([clear, trash]);
+    const emptyRow = screen.getByRole("row", { name: /little lantern/i });
+    expect(within(emptyRow).getByRole("button", { name: "Artikel löschen" })).toBeDisabled();
+
+    await user.click(clear);
+    const dialog = screen.getByRole("dialog", { name: "Alle Artikel dieses Lieferanten endgültig löschen?" });
+    expect(dialog).toHaveTextContent("Alle 2 Artikel von North Star Books endgültig löschen? Der Lieferant bleibt erhalten.");
+    expect(dialog).toHaveTextContent("Bestehende Inventursitzungen bleiben unverändert.");
+    expect(window.location.pathname).toBe("/catalog");
+    await user.click(within(dialog).getByRole("button", { name: "Artikel behalten" }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveFocus();
+
+    await user.click(clear);
+    await user.click(within(dialog).getByRole("button", { name: "Artikel endgültig löschen" }));
+    expect(await screen.findByText("Alle Katalogartikel von North Star Books gelöscht. Der Lieferant bleibt erhalten.")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/companies\/company-north-star\/items$/),
+      expect.objectContaining({ method: "DELETE" }),
+    );
+    const [, options] = vi.mocked(fetch).mock.calls[1];
+    expect(new Headers(options?.headers).get("X-CSRF-Token")).toBe("csrf");
+    expect(within(row).getAllByRole("cell")[0]).toHaveTextContent(/^0$/);
+    expect(clear).toBeDisabled();
+    expect(trash).toBeEnabled();
+    expect(within(row).getByRole("link", { name: "North Star Books" })).toHaveFocus();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("confirms deletion from the Supplier row’s icon without opening details", async () => {
     mockCatalogFetch();
     const user = userEvent.setup();
@@ -279,7 +319,7 @@ describe("CatalogPage", () => {
     await user.click(removeButton);
 
     const dialog = screen.getByRole("dialog", { name: /permanently delete this supplier/i });
-    expect(dialog).toHaveTextContent(/north star books.*catalog items.*session-summary counts/i);
+    expect(dialog).toHaveTextContent(/north star books.*catalog items.*existing inventory sessions are unchanged/i);
     expect(window.location.pathname).toBe("/catalog");
     await user.click(within(dialog).getByRole("button", { name: /keep supplier/i }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -300,14 +340,14 @@ describe("CatalogPage", () => {
     await user.click(await screen.findByRole("button", { name: /delete north star books/i }));
 
     const dialog = await screen.findByRole("dialog", { name: /permanently delete this supplier/i });
-    expect(dialog).toHaveTextContent(/north star books.*catalog items.*session-summary counts.*cannot be undone/i);
+    expect(dialog).toHaveTextContent(/north star books.*catalog items.*existing inventory sessions are unchanged.*cannot be undone/i);
     await user.click(within(dialog).getByRole("button", { name: /delete supplier permanently/i }));
 
     expect(fetch).toHaveBeenCalledWith(
       expect.stringMatching(/\/companies\/company-north-star$/),
       expect.objectContaining({ method: "DELETE" }),
     );
-    expect(await screen.findByText(/supplier, its catalog items, matched scan history, and session-summary counts were permanently deleted/i)).toBeInTheDocument();
+    expect(await screen.findByText(/supplier and its catalog items permanently deleted/i)).toBeInTheDocument();
     expect(window.location.pathname).toBe("/catalog");
     expect(screen.getByRole("link", { name: "Little Lantern" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /north star books/i })).not.toBeInTheDocument();
